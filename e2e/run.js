@@ -66,8 +66,8 @@ try {
   await nav('accueil'); await page.waitForSelector('.ch circle'); await shot('accueil'); assert.ok(await page.locator('.ser i.on').count() === 3);
   await nav('suivi'); await page.waitForSelector('text=Voir les mesures'); await shot('suivi');
 
-  // Suivi → partager : seule la constante affichée est cochée
-  await page.click('text=Partager avec mon médecin'); await page.waitForSelector('#doc'); assert.ok(await page.isChecked('#h-ta')); assert.ok(!(await page.isChecked('#h-poids')));
+  // Suivi → partager : rien n'est coché d'avance
+  await page.click('text=Partager avec mon médecin'); await page.waitForSelector('#doc'); assert.equal(await page.locator('[id^=h-]:checked').count(), 0); assert.ok(await page.isDisabled('form .go')); await page.check('#h-ta');
   await page.check('#h-poids'); await page.fill('#doc', 'dr.martin@exemple.fr'); await page.fill('#msg', 'Bonjour docteur'); await shot('partager');
   await page.click('form .go'); await page.waitForSelector('dialog[open]'); await shot('confirmation'); await page.click('dialog .go'); await page.waitForSelector('text=Relevé envoyé');
   const share = await until(() => mails.find((x) => x.to.includes('dr.martin@exemple.fr')), 'e-mail au médecin');
@@ -92,23 +92,24 @@ try {
     const a = await cx.newPage(); a.setDefaultTimeout(4000); a.on('pageerror', (e) => { if (!/not implemented on android/.test(e.message)) errors.push(e.message); }); await a.goto(URL0); await a.evaluate(async (password) => { const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'camille@exemple.fr', password, client: 'app' }) }); localStorage.setItem('token', (await r.json()).token); localStorage.setItem('fiches', '{}'); }, PW); await a.reload(); await a.waitForSelector('text=Bonjour Camille'); assert.equal(await a.evaluate(() => localStorage.getItem('fiches')), null);
     await cx.route('**/api/**', (r) => r.abort()); await a.reload(); await a.waitForSelector('#mail'); await cx.unroute('**/api/**'); await a.evaluate(() => dispatchEvent(new Event('online'))); await a.waitForSelector('text=Bonjour Camille'); await cx.close(); }
   await nav('vaccins'); await page.click('text=Noter un vaccin'); await page.selectOption('#v-kind', 'dtcap'); await page.fill('#v-on', `${y - 1}-03-10`); await page.fill('#v-lot', 'L<i>42'); await page.click('form[data-s=vac] .go'); await page.waitForSelector('text=lot L<i>42'); await shot('vaccins');
-  await nav('famille'); await page.fill('#kn', 'Léo'); await page.selectOption('#ksx', 'M'); await page.fill('#kcm', '140'); await page.fill('#kb', `${y - 10}-01-20`); await page.check('#kc'); await page.click('form .go'); await page.waitForSelector('text=Profil enfant ajouté'); await shot('famille');
+  await nav('compte'); await page.click('text=Ajouter un enfant'); await page.fill('#kn', 'Léo'); await page.selectOption('#ksx', 'M'); await page.fill('#kcm', '140'); await page.fill('#kb', `${y - 10}-01-20`); await page.check('#kc'); await page.click('form .go'); await page.waitForSelector('text=Profil enfant ajouté'); await shot('famille');
   await pool.query("INSERT INTO measurements (profile_id, kind, value, measured_at) SELECT p.id, 'taille', 140 - i * 1.8, now() - i * interval '120 days' FROM profiles p, generate_series(1, 4) i WHERE NOT is_self");
   await pool.query("INSERT INTO measurements (profile_id, kind, value, measured_at) SELECT p.id, 'poids', 36 - i * 1.4, now() - i * interval '120 days' FROM profiles p, generate_series(0, 4) i WHERE NOT is_self");
   await page.selectOption('#who', { index: 1 }); await page.waitForSelector('text=Carnet de Léo'); await page.waitForSelector('.ch circle'); await shot('enfant');
   await nav('suivi'); await page.click('text=IMC'); await page.click('text=Tout'); await shot('imc-enfant'); assert.equal(await page.locator('text=/135\\/85/').count(), 0);
-  await nav('compte'); await page.click('text=Activer'); await page.fill('#dpw', PW); await page.click('dialog .go'); await page.waitForSelector('.qr svg'); await shot('mfa');
+  await nav('compte'); await page.click('[data-a=mfaset]'); await page.fill('#dpw', PW); await page.click('dialog .go'); await page.waitForSelector('.qr svg'); await shot('mfa');
   const key = (await text('.panel code')).replace(/\s/g, ''), secret = Buffer.from([...key].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('').match(/.{8}/g).map((x) => parseInt(x, 2)));
   await page.fill('#mc', totp(secret, stepAt() - 1)); await page.click('form[data-s=mfaon] .go'); await page.waitForSelector('.codes'); await shot('codes'); await page.click('text=J’ai noté mes codes');
   await page.click('[data-a=logout]'); await page.fill('#mail', 'camille@exemple.fr'); await page.fill('#pw', PW); await page.click('form .go'); await page.fill('#otp', totp(secret, stepAt() + 1)); await shot('code'); await page.click('form .go'); await page.waitForSelector('text=/Bonjour Camille|Carnet de/');
   await nav('compte'); await page.waitForSelector('#logins >> text=Réussie'); await page.waitForSelector('#logins >> text=Échec'); await shot('compte');
   await page.click('text=Déconnecter mes autres appareils'); await page.click('dialog .go, dialog button[value=yes]'); await page.waitForSelector('text=/appareils? (dé)?connecté/');
-  const PW2 = `${PW} deux`; await page.fill('#o1', PW); await page.fill('#o2', PW2); await page.click('form[data-s=newpw] button:not([type=button])'); await page.waitForSelector('text=Mot de passe changé'); await nav('sources'); await nav('confidentialite'); await shot('confidentialite');
+  const PW2 = `${PW} deux`; await page.fill('#o1', PW); await page.fill('#o2', PW2); await page.click('form[data-s=newpw] button:not([type=button])'); await page.waitForSelector('text=Mot de passe changé'); await nav('confidentialite'); await shot('confidentialite');
 
   // Téléphone : aucun débordement horizontal
   await page.setViewportSize({ width: 360, height: 740 });
-  await nav('accueil'); await page.click('.top >> text=Mon compte'); await page.waitForSelector('#logins >> text=Réussie');
-  for (const v of ['accueil', 'mesurer', 'suivi', 'rappels', 'partager', 'famille', 'prevention', 'vaccins', 'praticiens', 'sources', 'compte']) { await nav(v); await page.waitForTimeout(120); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, `débordement : ${v}`); await shot(`m-${v}`); }
+  await nav('accueil'); await page.click('.top [aria-label="Mon compte"]'); await page.waitForSelector('#logins >> text=Réussie'); await page.click('.top [aria-label="Rappels"]'); await page.waitForSelector('#f-ta, #f-poids, #f-taille');
+  for (const v of ['Prévention', 'Vaccins']) { await nav('accueil'); await page.click(`.quick >> text=${v}`); await page.waitForSelector(`h1 >> text=${v}`); }
+  for (const v of ['accueil', 'mesurer', 'suivi', 'rappels', 'partager', 'prevention', 'vaccins', 'praticiens', 'compte']) { await nav(v); await page.waitForTimeout(120); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, `débordement : ${v}`); await shot(`m-${v}`); }
   await nav('compte'); await page.click('text=Supprimer mon compte'); await page.fill('#dpw', PW2); await page.click('dialog .danger'); await page.waitForSelector('text=Compte supprimé');
   assert.equal((await pool.query('SELECT count(*)::int n FROM measurements')).rows[0].n, 0);
 

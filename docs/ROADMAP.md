@@ -19,9 +19,9 @@ Une alternative à la pièce jointe pour l'envoi au médecin : l'e-mail contient
 
 ## Idées
 
-- **Traitements** : liste des médicaments, rappels de prise, et prise notée à côté de la tension
+Constance reste centrée sur le suivi des constantes.
+
 - **Symptômes et notes** datés, affichés sur les graphiques
-- **Préparer ma consultation** : relevé, questions et vaccins dans un seul PDF
 - **Mesures hors ligne** sur Android, envoyées au retour du réseau
 - **Santé Connect** et tensiomètres Bluetooth, pour éviter la saisie
 - **Partage familial** : deux parents sur le même profil enfant, ou un aidant

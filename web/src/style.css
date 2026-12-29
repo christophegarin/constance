@@ -78,8 +78,3 @@ dialog{border:0;border-radius:16px;padding:24px;max-width:min(460px,92vw);backgr
 form[role=search]{align-items:end;margin-bottom:18px}
 @media(max-width:560px){.li:has(>.row){grid-template-columns:minmax(0,1fr)}}
 @media(max-width:860px){.two.wide-l{grid-template-columns:minmax(0,1fr)}}
-
-/* Fiche d'urgence : gros texte, lisible par une autre personne que son propriétaire */
-.sos-card{border:2px solid var(--ink);border-radius:14px;overflow:hidden;max-width:720px;margin:18px 0;padding:0 22px 14px}.sos-card header{background:#b3132f;color:#fff;margin:0 -22px;padding:16px 22px}.sos-card header *{margin:0;color:#fff}.sos-card h2{font-size:28px;overflow-wrap:anywhere}
-.sos-card dl{margin:0}.sos-card dl>div{padding:12px 0;border-bottom:1px solid var(--line)}.sos-card dt{color:var(--mut)}.sos-card dd{margin:0;font-size:20px;font-weight:600;white-space:pre-line;overflow-wrap:anywhere}.sos-card dd.mut{font-weight:400}.sos-card .hot{background:var(--alb);margin:0 -22px;padding:12px 22px}.sos-card .hot *{color:var(--al)}
-.sos-card h3{margin:18px 0 4px}.who{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:6px 0;overflow-wrap:anywhere}.who .btn{flex:none;overflow-wrap:normal}.solo{max-width:760px;margin:auto;padding:calc(18px + env(safe-area-inset-top)) 16px 40px}fieldset.g3{border:0;padding:0;margin:0;min-width:0}

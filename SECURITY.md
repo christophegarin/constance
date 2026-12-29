@@ -13,7 +13,6 @@ N'ouvrez pas de ticket public. Utilisez « Report a vulnerability » dans l'ongl
 - Cookie de session `HttpOnly`, `Secure`, `SameSite=Strict`, contrôle de l'origine, politique de contenu stricte
 - Limites sur les connexions, les inscriptions et les envois à un médecin
 - Conteneur sans privilège, en lecture seule ; base de données sans accès à Internet
-- Fiche d'urgence hors ligne : copie facultative, non chiffrée et lisible sans mot de passe sur le téléphone, effacée en quittant le compte
 - Android : sauvegarde automatique désactivée, HTTPS obligatoire
 
 ## Ce qui reste à la charge de l'hébergeur

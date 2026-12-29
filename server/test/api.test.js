@@ -37,7 +37,6 @@ async function account(email, extra = {}) {
   const me = (await call('GET', '/api/me', undefined, s.value)).json; return { s: s.value, me, p: me.profiles[0].id };
 }
 const contact = { role: 'medecin', name: 'Dr Martin', phone: '01 02 03 04 05', email: '', address: '' };
-const sheet = { blood: 'O-', noAllergy: false, allergies: 'Pénicilline', treatments: '', conditions: '', devices: '', notes: '', people: [{ name: 'Jo', link: 'Conjoint', phone: '06 00 00 00 00' }] };
 const now = () => new Date().toISOString();
 const bp = { kind: 'ta', readings: [[142, 90, 70], [138, 88, null], [137, 86, 73]] };
 const today = new Date().toISOString().slice(0, 10), period = { from: '2020-01-01', to: '2099-01-01', tz: 'Europe/Paris' };
@@ -69,7 +68,7 @@ test('cloisonnement entre comptes', async () => {
   const a = await account('a@x.fr'), b = await account('b@x.fr');
   const m = (await call('POST', `/api/profiles/${a.p}/measurements`, { kind: 'poids', value: 60, measuredAt: now() }, a.s)).json[0];
   const base = `/api/profiles/${a.p}`, exp = { ...period, kinds: ['poids'] };
-  for (const [method, path, body] of [['GET', `${base}/measurements`], ['POST', `${base}/measurements`, { kind: 'poids', value: 1, measuredAt: now() }], ['PATCH', base, { name: 'X' }], ['DELETE', base], ['DELETE', `/api/measurements/${m.id}`], ['POST', `${base}/export`, { ...exp, format: 'csv' }], ['POST', `${base}/share`, { ...exp, email: 'd@x.fr', message: '', copy: false }], ['GET', `${base}/care`], ['PUT', `${base}/emergency`, sheet], ['POST', `${base}/emergency/pdf`], ['POST', `${base}/contacts`, contact], ['PUT', `${base}/reminders/ta`, { enabled: true, schedule: { morning: '08:00', evening: '20:00' } }]]) {
+  for (const [method, path, body] of [['GET', `${base}/measurements`], ['POST', `${base}/measurements`, { kind: 'poids', value: 1, measuredAt: now() }], ['PATCH', base, { name: 'X' }], ['DELETE', base], ['DELETE', `/api/measurements/${m.id}`], ['POST', `${base}/export`, { ...exp, format: 'csv' }], ['POST', `${base}/share`, { ...exp, email: 'd@x.fr', message: '', copy: false }], ['GET', `${base}/care`], ['POST', `${base}/contacts`, contact], ['PUT', `${base}/reminders/ta`, { enabled: true, schedule: { morning: '08:00', evening: '20:00' } }]]) {
     assert.equal((await call(method, path, body, b.s)).status, 404, `${method} ${path}`);
     assert.equal((await call(method, path, body)).status, 401, `${method} ${path} sans session`);
   }
@@ -191,7 +190,7 @@ test('admin : aucun accès aux données de santé, double authentification oblig
   const m = await enableMfa(a, 'admin@x.fr');
   assert.equal((await call('POST', '/api/me/mfa/disable', { password: PW, code: m.codes[0] }, a)).status, 403);
   const P = `/api/profiles/${u.p}`, exp = { ...period, kinds: ['ta'] };
-  for (const [method, path, body] of [['GET', `${P}/measurements`], ['GET', `${P}/care`], ['PUT', `${P}/emergency`, sheet], ['POST', `${P}/emergency/pdf`], ['POST', `${P}/export`, { ...exp, format: 'csv' }], ['POST', `${P}/share`, { ...exp, email: 'd@x.fr', message: '', copy: false }], ['GET', '/api/reminders'], ['GET', '/api/shares'], ['POST', '/api/profiles', { ...person, guardian: true }], ['POST', '/api/me/profile', { ...person, consent: true }]])
+  for (const [method, path, body] of [['GET', `${P}/measurements`], ['GET', `${P}/care`], ['POST', `${P}/export`, { ...exp, format: 'csv' }], ['POST', `${P}/share`, { ...exp, email: 'd@x.fr', message: '', copy: false }], ['GET', '/api/reminders'], ['GET', '/api/shares'], ['POST', '/api/profiles', { ...person, guardian: true }], ['POST', '/api/me/profile', { ...person, consent: true }]])
     assert.equal((await call(method, path, body, a)).status, 403, `${method} ${path}`);
   const list = await call('GET', '/api/admin/users?q=patient', undefined, a), row = list.json.users[0];
   assert.deepEqual(Object.keys(row).sort(), ['createdAt', 'email', 'id', 'lastLogin', 'mfa', 'role', 'self', 'sessions', 'status']); assert.match(row.lastLogin.ip, /^10\.0\./);
@@ -221,14 +220,4 @@ test('admin : création, invitation, réinitialisations, suspension, suppression
 test('inscriptions fermées', async () => {
   const closed = await buildApp({ config: { publicUrl: ORIGIN, secureCookie: true, trustProxy: 'loopback', signupOpen: false, appSecret: 'x'.repeat(40), dailyShares: 2, operator: {} }, pool, mailer, logger: false });
   assert.equal((await closed.inject({ method: 'POST', url: '/api/auth/signup', headers: { origin: ORIGIN }, payload: { email: 'q@x.fr', password: PW, consent: true, ...person } })).statusCode, 403); await closed.close();
-});
-
-test('fiche d’urgence : enregistrement, contrôles, PDF', async () => {
-  const { s, p } = await account('sos@x.fr'), P = `/api/profiles/${p}`, put = (x) => call('PUT', `${P}/emergency`, { ...sheet, ...x }, s);
-  assert.equal((await call('GET', `${P}/care`, undefined, s)).json.emergency, null); assert.equal((await call('POST', `${P}/emergency/pdf`, undefined, s)).status, 404);
-  for (const x of [{ noAllergy: true }, { blood: 'Z' }, { people: [{ name: 'Jo', link: '', phone: 'javascript:1' }] }, { people: Array(4).fill(sheet.people[0]) }, { notes: 'x'.repeat(1001) }]) assert.equal((await put(x)).status, 400, JSON.stringify(x).slice(0, 60));
-  assert.equal((await put({})).status, 200); assert.equal((await put({ allergies: ' ', noAllergy: true })).json.noAllergy, true);
-  const e = (await call('GET', `${P}/care`, undefined, s)).json.emergency; assert.deepEqual([e.blood, e.allergies, e.people[0].name], ['O-', '', 'Jo']);
-  const pdf = await call('POST', `${P}/emergency/pdf`, undefined, s); assert.equal(pdf.raw.rawPayload.subarray(0, 5).toString(), '%PDF-');
-  assert.equal((await call('GET', '/api/me/export', undefined, s)).json.profiles[0].emergency.blood, 'O-');
 });

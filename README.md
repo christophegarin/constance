@@ -13,7 +13,6 @@ Carnet de suivi des constantes de santé, sur le web et sur Android : tension, p
 - **Profils enfants** gérés par les parents
 - **Prévention** : dentiste, dépistages, bilans, avec un rythme ajustable selon votre praticien
 - **Carnet de vaccination** comparé au calendrier 2026
-- **Fiche d'urgence** : allergies, traitements, personnes à prévenir, en PDF ou lisible sans réseau sur Android
 - **Praticiens** : coordonnées, appel et envoi en un geste
 - **Double authentification** et codes de secours
 - **Administration** des comptes et statistiques, sans accès aux données de santé

@@ -9,12 +9,14 @@ export const REMINDERS = {
   spo2: { title: 'Oxymètre de pouls', why: 'Aucun rythme officiel trouvé hors maladie. À activer si votre médecin le demande.', sources: [], notif: 'Oxygène à mesurer', body: 'Mains réchauffées, sans vernis.', def: { freq: 'daily', time: '09:00' }, on: false },
   gly: { title: 'Glycémie à jeun', why: 'Suivez le rythme fixé par votre médecin.', sources: [], notif: 'Glycémie à mesurer', body: 'Mesurez à jeun.', def: { freq: 'daily', time: '07:30' }, on: false },
   tt: { title: 'Tour de taille', why: 'La HAS propose de le mesurer au moins une fois par an.', sources: ['hasGuide'], notif: 'Tour de taille à mesurer', body: 'Notez la mesure dans Constance.', def: { freq: 'monthly', time: '08:00' }, on: false },
+  vaccins: { title: 'Vaccins', why: '', sources: [], notif: 'Vaccin à prévoir', body: '', def: {}, on: false },
 };
 
 export const validTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
 /** Valide et nettoie un réglage reçu du client, ou null. */
 export function cleanSchedule(kind, s) {
   if (!REMINDERS[kind] || typeof s !== 'object' || !s) return null;
+  if (kind === 'vaccins') return {};
   if (kind === 'ta') return validTime(s.morning) && validTime(s.evening) ? { morning: s.morning, evening: s.evening } : null;
   if (!Object.hasOwn(FREQS, s.freq) || !validTime(s.time) || !/^\d{4}-\d\d-\d\d$/.test(s.start ?? '') || Number.isNaN(Date.parse(s.start))) return null;
   return { freq: s.freq, time: s.time, start: s.start };

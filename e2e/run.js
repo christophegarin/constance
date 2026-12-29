@@ -2,11 +2,12 @@
  *  TEST_DATABASE_URL=postgres://…/constance_test_e2e node e2e/run.js [dossier de captures]
  *  Le schéma public de cette base est effacé. */
 import net from 'node:net';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createPool } from '../server/src/db.js';
+import { stepAt, totp } from '../server/src/totp.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const db = process.env.TEST_DATABASE_URL, shots = process.argv[2];
@@ -25,7 +26,8 @@ const smtp = net.createServer((s) => {
 const until = async (f, what) => { for (let i = 0; i < 100; i++) { const r = await f(); if (r) return r; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error(`Délai dépassé : ${what}`); };
 const pool = createPool(db); await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
 const URL0 = 'http://localhost:3100';
-const srv = spawn('node', ['server/src/index.js'], { stdio: ['ignore', process.env.LOGS ? 'inherit' : 'ignore', 'inherit'], env: { ...process.env, DATABASE_URL: db, PORT: '3100', PUBLIC_URL: URL0, MAIL_FROM: 'Constance <constance@exemple.fr>', SMTP_HOST: 'localhost', SMTP_PORT: '2526', SMTP_ALLOW_PLAINTEXT: 'true' } });
+const env = { ...process.env, DATABASE_URL: db, PORT: '3100', PUBLIC_URL: URL0, MAIL_FROM: 'Constance <constance@exemple.fr>', SMTP_HOST: 'localhost', SMTP_PORT: '2526', SMTP_ALLOW_PLAINTEXT: 'true', SIGNUP_OPEN: 'true', APP_SECRET: 'e2e-'.repeat(10) };
+const srv = spawn('node', ['server/src/index.js'], { stdio: ['ignore', process.env.LOGS ? 'inherit' : 'ignore', 'inherit'], env });
 let browser, code = 0; const errs = [];
 try {
   await until(() => fetch(`${URL0}/api/health`).then((r) => r.ok, () => false), 'démarrage du serveur');
@@ -74,19 +76,47 @@ try {
 
   // Rappels, constantes en plus, enfant
   await nav('rappels'); await page.check('#on-poids'); await page.selectOption('#f-poids', 'weekly'); await page.click('form[data-k=poids] button'); await page.waitForSelector('text=Rappel enregistré'); await page.reload(); await page.waitForSelector('#on-poids'); assert.ok(await page.isChecked('#on-poids')); assert.equal(await page.inputValue('#f-poids'), 'weekly'); await shot('rappels');
-  await nav('constantes'); await page.click('[data-a="ext:tt"]'); await page.waitForSelector('text=Tour de taille ajouté'); await shot('constantes');
+  // Objectif personnel, repères, alertes, praticiens, prévention, vaccins
+  await nav('suivi'); await page.click('text=Définir un objectif personnel'); await page.waitForSelector('dialog >> text=Seul un médecin'); await shot('objectif'); await page.click('dialog >> text=J’ai compris');
+  await page.fill('#gs', '140'); await page.fill('#gd', '85'); await page.click('form[data-s=target] .go'); await page.waitForSelector('text=Objectif personnel'); await shot('suivi-objectif'); await page.click('text=Revenir à 135/85'); await page.waitForSelector('text=Repère :');
+  await pool.query("INSERT INTO measurements (profile_id, kind, value, measured_at) SELECT p.id, k, CASE k WHEN 'fc' THEN 66 + (i * 7 % 9) WHEN 'gly' THEN 0.92 + (i % 4) * 0.03 ELSE 93 + (i * 3 % 5) END, now() - i * interval '3 days' FROM profiles p, generate_series(1, 20) i, unnest(ARRAY['fc', 'spo2', 'gly']) k");
+  await nav('praticiens'); await page.click('text=Ajouter un praticien'); await page.fill('#c-name', 'Dr Martin'); await page.fill('#c-phone', '01 02 03 04 05'); await page.fill('#c-email', 'dr.martin@exemple.fr'); await page.click('form .go'); await page.waitForSelector('a[href="tel:0102030405"]'); await shot('praticiens');
+  await nav('mesurer'); await page.click('.chips >> text=Oxygène'); await page.fill('#one', '89'); await page.click('form .go'); await page.waitForSelector('dialog[open] >> text=dangereusement bas'); assert.equal(await page.locator('dialog .btn').first().getAttribute('href'), 'tel:15'); await shot('alerte-15'); await page.click('dialog >> text=J’ai compris');
+  await nav('accueil'); await nav('mesurer'); await page.click('.chips >> text=Glycémie'); await page.fill('#one', '2,6'); await page.click('form .go'); await page.waitForSelector('dialog[open] >> text=Appelez votre médecin traitant'); assert.equal(await page.locator('dialog .btn').first().getAttribute('href'), 'tel:0102030405'); await shot('alerte-medecin'); await page.click('dialog >> text=J’ai compris');
+  await nav('suivi'); for (const [k, n] of [['Pouls', 'suivi-pouls'], ['Oxygène', 'suivi-oxygene'], ['Glycémie', 'suivi-glycemie']]) { await page.click(`.chips >> text=${k}`); await page.waitForSelector('.ch circle'); await shot(n); }
+  await nav('prevention'); await page.click('[data-a="edit:prevention:dents"]'); await page.fill('#p-last', `${y - 1}-11-10`); await page.selectOption('#p-every', '6'); await page.click('form[data-s=prev] .go'); await page.waitForSelector('text=Tous les 6 mois'); await shot('prevention');
+  await nav('vaccins'); await page.click('text=Noter un vaccin'); await page.selectOption('#v-kind', 'dtcap'); await page.fill('#v-on', `${y - 1}-03-10`); await page.fill('#v-lot', 'L<i>42'); await page.click('form[data-s=vac] .go'); await page.waitForSelector('text=lot L<i>42'); await shot('vaccins');
   await nav('famille'); await page.fill('#kn', 'Léo'); await page.selectOption('#ksx', 'M'); await page.fill('#kcm', '140'); await page.fill('#kb', `${y - 10}-01-20`); await page.check('#kc'); await page.click('form .go'); await page.waitForSelector('text=Profil enfant ajouté'); await shot('famille');
   await pool.query("INSERT INTO measurements (profile_id, kind, value, measured_at) SELECT p.id, 'taille', 140 - i * 1.8, now() - i * interval '120 days' FROM profiles p, generate_series(1, 4) i WHERE NOT is_self");
   await pool.query("INSERT INTO measurements (profile_id, kind, value, measured_at) SELECT p.id, 'poids', 36 - i * 1.4, now() - i * interval '120 days' FROM profiles p, generate_series(0, 4) i WHERE NOT is_self");
   await page.selectOption('#who', { index: 1 }); await page.waitForSelector('text=Carnet de Léo'); await page.waitForSelector('.ch circle'); await shot('enfant');
   await nav('suivi'); await page.click('text=IMC'); await page.click('text=Tout'); await shot('imc-enfant'); assert.equal(await page.locator('text=/135\\/85/').count(), 0);
+  await nav('compte'); await page.click('text=Activer'); await page.fill('#dpw', PW); await page.click('dialog .go'); await page.waitForSelector('.qr svg'); await shot('mfa');
+  const key = (await text('.panel code')).replace(/\s/g, ''), secret = Buffer.from([...key].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('').match(/.{8}/g).map((x) => parseInt(x, 2)));
+  await page.fill('#mc', totp(secret, stepAt() - 1)); await page.click('form[data-s=mfaon] .go'); await page.waitForSelector('.codes'); await shot('codes'); await page.click('text=J’ai noté mes codes');
+  await page.click('[data-a=logout]'); await page.fill('#mail', 'camille@exemple.fr'); await page.fill('#pw', PW); await page.click('form .go'); await page.fill('#otp', totp(secret, stepAt() + 1)); await shot('code'); await page.click('form .go'); await page.waitForSelector('text=/Bonjour Camille|Carnet de/');
   await nav('compte'); await shot('compte'); await nav('sources'); await nav('confidentialite'); await shot('confidentialite');
 
   // Téléphone : aucun débordement horizontal
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const v of ['accueil', 'mesurer', 'suivi', 'rappels', 'partager', 'famille', 'constantes', 'sources', 'compte']) { await nav(v); await page.waitForTimeout(120); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, `débordement : ${v}`); await shot(`m-${v}`); }
+  for (const v of ['accueil', 'mesurer', 'suivi', 'rappels', 'partager', 'famille', 'prevention', 'vaccins', 'praticiens', 'sources', 'compte']) { await nav(v); await page.waitForTimeout(120); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, `débordement : ${v}`); await shot(`m-${v}`); }
   await nav('compte'); await page.click('text=Supprimer mon compte'); await page.fill('#dpw', PW); await page.click('dialog .danger'); await page.waitForSelector('text=Compte supprimé');
   assert.equal((await pool.query('SELECT count(*)::int n FROM measurements')).rows[0].n, 0);
+
+  // Administration : premier compte par la ligne de commande, puis création d'un utilisateur
+  const out = await new Promise((ok, ko) => execFile('node', ['server/src/cli.js', 'create-admin', 'admin@exemple.fr'], { env }, (e, so, se) => (e ? ko(new Error(se)) : ok(so))));
+  await page.setViewportSize({ width: 1200, height: 850 }); await page.goto('about:blank'); await page.goto(out.match(/http\S+/)[0]); await page.fill('#rpw', PW); await page.click('form .go'); await page.waitForSelector('#mail');
+  await page.fill('#mail', 'admin@exemple.fr'); await page.fill('#pw', PW); await page.click('form .go'); await page.waitForSelector('text=Activez la double authentification'); await page.click('[data-a=mfaset]'); await page.fill('#dpw', PW); await page.click('dialog .go'); await page.waitForSelector('.qr');
+  const k2 = (await text('.panel code')).replace(/\s/g, ''); await page.fill('#mc', totp(Buffer.from([...k2].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('').match(/.{8}/g).map((x) => parseInt(x, 2))), stepAt())); await page.click('form[data-s=mfaon] .go'); await page.click('text=J’ai noté mes codes');
+  await pool.query("INSERT INTO users (email, verified_at, consent_at, created_at) SELECT 'demo' || i || '@exemple.fr', now(), now(), now() - (i * i % 170) * interval '1 day' FROM generate_series(1, 58) i");
+  await pool.query("INSERT INTO profiles (user_id, is_self, name, sex, birth_date, height_cm) SELECT id, true, 'Démo', 'F', '1980-01-01', 170 FROM users WHERE role = 'user'");
+  await pool.query("INSERT INTO measurements (profile_id, kind, value, value2, measured_at, created_at) SELECT id, k, 100, CASE WHEN k = 'ta' THEN 80 END, now(), now() - ((random() * random()) * 175) * interval '1 day' FROM profiles, unnest(ARRAY['ta', 'ta', 'ta', 'fc', 'fc', 'poids', 'spo2']) k, generate_series(1, 6)");
+  await pool.query("INSERT INTO usage_daily VALUES (current_date - 1, 'login_app', 34), (current_date - 1, 'share', 9), (current_date - 1, 'pdf', 14)");
+  await nav('comptes'); await page.waitForSelector('text=demo1@'); await page.fill('#anm', 'nouveau@exemple.fr'); await page.click('form[data-s=anew] .go'); await page.waitForSelector('.toast >> text=Invitation envoyée').catch(() => page.waitForSelector('text=Invitation envoyée')); await until(() => mails.find((x) => x.to.includes('nouveau@exemple.fr')), 'invitation');
+  await page.fill('#aq', 'admin@'); await page.click('text=Rechercher >> nth=-1'); await page.waitForSelector('text=1 compte'); await page.click('text=Gérer'); await page.waitForSelector('text=Réussie'); await shot('comptes');
+  await nav('admin'); await page.waitForSelector('.cols'); await shot('admin'); await nav('journal'); await page.waitForSelector('td'); await shot('journal');
+  await nav('mesurer'); await page.waitForTimeout(100); assert.equal(await page.locator('#one, #sys').count(), 0);
+  await page.setViewportSize({ width: 360, height: 740 }); for (const v of ['admin', 'comptes', 'journal']) { await nav(v); await page.waitForTimeout(250); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, `débordement : ${v}`); await shot(`m-${v}`); }
   assert.equal(await page.locator('b >> text=Moreau').count(), 0); assert.deepEqual(errors, []);
   console.log('Parcours complet réussi');
 } catch (e) { code = 1; console.error(e); if (browser && shots) for (const p of browser.contexts().flatMap((c) => c.pages())) await p.screenshot({ path: `${shots}/echec.png` }); } finally { if (code) console.error("Erreurs de page :", errs); await browser?.close(); srv.kill(); smtp.close(); await pool.end(); process.exit(code); }

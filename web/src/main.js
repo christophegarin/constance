@@ -3,16 +3,19 @@ import '@fontsource/atkinson-hyperlegible-next/latin-500.css';
 import '@fontsource/atkinson-hyperlegible-next/latin-600.css';
 import '@fontsource/atkinson-hyperlegible-next/latin-700.css';
 import './style.css';
-import { METRICS, OPTIONAL, SOURCES, REMINDERS, FREQS, kindsFor, evaluate, format, isAdult, ageAt, bpSeries } from '@constance/shared';
+import qrcode from 'qrcode-generator';
+import { METRICS, SOURCES, REMINDERS, FREQS, kindsFor, evaluate, format, isAdult, ageAt, bpSeries, URGENCE } from '@constance/shared';
 import { $, esc, dt, hm, long, isoDay, num, src, advice, LEVELS, lcd, posture } from './ui.js';
 import { chart, table, resetCharts, observeCharts } from './charts.js';
 import { api, getServer, setServer, setToken } from './api.js';
-import { isApp, saveFile, askNotifications, syncNotifications, onNotificationTap, onBack } from './native.js';
+import { isApp, saveFile, askNotifications, syncNotifications, notifyAlert, onNotificationTap, onBack } from './native.js';
+import { care, doctorToCall, tel, ROLES, EMPTY } from './care.js';
+import { admin } from './admin.js';
 
 const app = $('app'), DAY = 864e5, WAIT = 60e3;
 /** S : état de l'application. F : saisies en cours (jamais les mots de passe). */
 let S, F = {};
-const reset = () => { S = { view: S?.view ?? 'connexion', me: null, who: null, data: [], reminders: [], shares: [], kind: 'ta', chart: 'ta', days: 90, readings: [], waitUntil: 0, result: null, step: 1, series: false, share: null, config: S?.config ?? { signupOpen: true, operator: {} } }; };
+const reset = () => { S = { view: S?.view ?? 'connexion', me: null, who: null, data: [], reminders: [], shares: [], kind: 'ta', chart: 'ta', days: 90, readings: [], waitUntil: 0, result: null, step: 1, series: false, share: null, care: {}, edit: null, target: false, ticket: null, mfa: null, admin: { stats: null, list: null, q: '', open: null, logins: null, log: null }, config: S?.config ?? { signupOpen: false, operator: {} } }; };
 reset();
 
 const P = () => S.me.profiles.find((p) => p.id === S.who), adult = () => isAdult(P()), kinds = () => kindsFor(P());
@@ -29,25 +32,32 @@ const check = (id, label, o = '') => `<label class="chk"><input type="checkbox" 
 const sexSelect = (id, v, kid) => `<label for="${id}">Sexe<select id="${id}"><option value="F">${kid ? 'Fille' : 'Femme'}</option><option value="M" ${v === 'M' ? 'selected' : ''}>${kid ? 'Garçon' : 'Homme'}</option></select></label>`;
 
 /* ---------- Écrans ---------- */
-const ICONS = { accueil: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', mesurer: 'M12 5v14M5 12h14', suivi: 'M3 3v18h18M7 15l4-5 4 3 5-7', rappels: 'M6 16V10a6 6 0 0112 0v6l2 2H4zM10 21h4', partager: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9', famille: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 100-6M18 14c3 .5 4 3 4 6', constantes: 'M3 12h4l3-8 4 16 3-8h4', sources: 'M4 4h7v16H4zM13 4h7v16h-7z', compte: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-7 8-7s8 3 8 7' };
-const NAV = [['accueil', 'Accueil'], ['suivi', 'Suivi'], ['mesurer', 'Mesurer'], ['rappels', 'Rappels'], ['partager', 'Partager'], ['famille', 'Famille', 1], ['constantes', 'À surveiller aussi', 1], ['sources', 'Sources', 1], ['compte', 'Mon compte', 1]];
-const PUBLIC = ['connexion', 'inscription', 'confirmer', 'oubli', 'motdepasse', 'confidentialite'];
+const ICONS = { accueil: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', mesurer: 'M12 5v14M5 12h14', suivi: 'M3 3v18h18M7 15l4-5 4 3 5-7', rappels: 'M6 16V10a6 6 0 0112 0v6l2 2H4zM10 21h4', partager: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9', famille: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 100-6M18 14c3 .5 4 3 4 6', prevention: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4', vaccins: 'M18 2l4 4M20 4l-3 3M9 6l9 9-6 6H6l-3 0 0-3v-3zM12 9l-3 3M15 12l-3 3', praticiens: 'M5 3v6a4 4 0 008 0V3M9 13v3a5 5 0 0010 0v-3M19 13a2 2 0 100-4 2 2 0 000 4', admin: 'M4 20V10M10 20V4M16 20v-7M22 20H2', comptes: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 100-6M18 14c3 .5 4 3 4 6', journal: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4', sources: 'M4 4h7v16H4zM13 4h7v16h-7z', compte: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-7 8-7s8 3 8 7' };
+const NAV = [['accueil', 'Accueil'], ['suivi', 'Suivi'], ['mesurer', 'Mesurer'], ['rappels', 'Rappels'], ['partager', 'Partager'], ['prevention', 'Prévention', 1], ['vaccins', 'Vaccins', 1], ['praticiens', 'Praticiens', 1], ['famille', 'Famille', 1], ['sources', 'Sources', 1], ['compte', 'Mon compte', 1]];
+const ADMIN_NAV = [['admin', 'Statistiques'], ['comptes', 'Comptes'], ['journal', 'Journal'], ['compte', 'Mon compte']];
+const isAdmin = () => S.me?.role === 'admin', navOf = () => (isAdmin() ? ADMIN_NAV : NAV);
+const PUBLIC = ['code', 'profil', 'connexion', 'inscription', 'confirmer', 'oubli', 'motdepasse', 'confidentialite'];
 const door = (text, form, a = 131, b = 83) => `<div class="log"><div class="pic"><div class="dev">${lcd(a, b, 70, 'Moyenne des 3 prises')}<div class="b"><i></i></div></div><p>${text}</p></div><div>${form}<p class="foot"><a href="#confidentialite">Confidentialité</a></p></div></div>`;
 const server = () => (isApp ? `<label for="srv">Adresse du serveur<input id="srv" value="${esc(F.srv ?? getServer())}" placeholder="constance.exemple.fr" autocapitalize="off" autocorrect="off" inputmode="url" required></label>` : '');
 
+const CONSENT = () => check('c1', 'J’accepte que mes données de santé soient enregistrées pour assurer mon suivi. Je peux retirer cet accord et tout supprimer à tout moment.', 'required') + check('c2', 'J’ai compris que l’application ne pose pas de diagnostic et ne remplace pas un médecin.', 'required');
+
 const VIEWS = {
   connexion: () => door('Vos mesures, leur moyenne et leur évolution, prêtes pour votre médecin.', `<form data-s="login"><h1 tabindex="-1">Constance</h1><p class="mut">Connectez-vous à votre carnet de santé.</p>${server()}${inp('mail', 'Adresse e-mail', 'type="email" autocomplete="username" required')}${pw('pw', 'Mot de passe', 'autocomplete="current-password"')}${err}<button class="go wide">Se connecter</button><p class="ctr"><a href="#oubli">Mot de passe oublié</a></p>${S.config.signupOpen ? '<p>Pas encore de compte ?</p><button type="button" class="wide" data-a="go:inscription">Créer un compte</button>' : ''}</form>`),
+  code: () => door('Une deuxième clé protège votre carnet.', `<form data-s="code"><h1 tabindex="-1">Code de vérification</h1><p class="mut">Ouvrez votre application d’authentification et recopiez le code à 6 chiffres. Sans votre téléphone, utilisez un code de secours.</p>${inp('otp', 'Code', 'required autocomplete="one-time-code" autocapitalize="off" minlength="6" maxlength="24"')}${err}<div class="row"><button type="button" data-a="go:connexion">Retour</button><button class="go">Continuer</button></div></form>`),
+  profil: () => door('Le sexe, l’âge et la taille servent à calculer l’IMC et à choisir les bons repères.', `<form data-s="profile"><h1 tabindex="-1">Bienvenue</h1><p class="mut">Complétez votre profil pour ouvrir votre carnet.</p>${inp('nn', 'Prénom et nom', 'required maxlength="80" autocomplete="name"')}<div class="g2">${sexSelect('nsx', F.nsx)}${inp('ncm', 'Taille (cm)', 'inputmode="decimal" required')}</div>${inp('nb', 'Date de naissance', `type="date" required min="1900-01-01" max="${isoDay()}"`)}${CONSENT()}${err}<div class="row"><button type="button" data-a="logout">Quitter</button><button class="go">Ouvrir mon carnet</button></div></form>`),
   inscription: () => door('Le sexe, l’âge et la taille servent à calculer l’IMC et à choisir les bons repères.', S.step === 4
     ? `<div class="box"><h1 tabindex="-1">Consultez vos e-mails</h1><p>Un lien de confirmation part vers <strong>${esc(F.nmail)}</strong>. Ouvrez-le pour activer votre compte, puis connectez-vous.</p><p class="mut">Rien reçu ? Regardez dans les courriers indésirables.</p><button class="go" data-a="go:connexion">Aller à la connexion</button></div>`
-    : `<form data-s="signup"><h1 tabindex="-1">Créer un compte</h1><p class="mut">Étape ${S.step} sur 3</p>${S.step === 1 ? `${server()}${inp('nmail', 'Adresse e-mail', 'type="email" autocomplete="username" required')}` : S.step === 2 ? `${inp('nn', 'Prénom et nom', 'required maxlength="80" autocomplete="name"')}<div class="g2">${sexSelect('nsx', F.nsx)}${inp('ncm', 'Taille (cm)', 'inputmode="decimal" required')}</div>${inp('nb', 'Date de naissance', `type="date" required min="1900-01-01" max="${isoDay()}"`)}` : `${pw('npw', 'Mot de passe', 'minlength="12" autocomplete="new-password"')}<p class="mut">12 caractères au minimum. Une phrase de plusieurs mots convient très bien.</p>${check('c1', 'J’accepte que mes données de santé soient enregistrées pour assurer mon suivi. Je peux retirer cet accord et tout supprimer à tout moment.', 'required')}${check('c2', 'J’ai compris que l’application ne pose pas de diagnostic et ne remplace pas un médecin.', 'required')}`}${err}<div class="row"><button type="button" data-a="back">Retour</button><button class="go">${S.step === 3 ? 'Créer mon compte' : 'Continuer'}</button></div></form>`, 128, 82),
+    : `<form data-s="signup"><h1 tabindex="-1">Créer un compte</h1><p class="mut">Étape ${S.step} sur 3</p>${S.step === 1 ? `${server()}${inp('nmail', 'Adresse e-mail', 'type="email" autocomplete="username" required')}` : S.step === 2 ? `${inp('nn', 'Prénom et nom', 'required maxlength="80" autocomplete="name"')}<div class="g2">${sexSelect('nsx', F.nsx)}${inp('ncm', 'Taille (cm)', 'inputmode="decimal" required')}</div>${inp('nb', 'Date de naissance', `type="date" required min="1900-01-01" max="${isoDay()}"`)}` : `${pw('npw', 'Mot de passe', 'minlength="12" autocomplete="new-password"')}<p class="mut">12 caractères au minimum. Une phrase de plusieurs mots convient très bien.</p>${CONSENT()}`}${err}<div class="row"><button type="button" data-a="back">Retour</button><button class="go">${S.step === 3 ? 'Créer mon compte' : 'Continuer'}</button></div></form>`, 128, 82),
   confirmer: () => door('Une dernière étape avant votre première mesure.', `<form data-s="verify"><h1 tabindex="-1">Confirmer mon adresse</h1><p>Appuyez sur le bouton pour activer votre compte.</p>${err}<button class="go wide">Confirmer mon adresse</button></form>`),
   oubli: () => door('Vos mesures restent à l’abri pendant le changement de mot de passe.', `<form data-s="forgot"><h1 tabindex="-1">Mot de passe oublié</h1><p class="mut">Vous recevrez un lien pour en choisir un nouveau.</p>${server()}${inp('mail', 'Adresse e-mail', 'type="email" autocomplete="username" required')}${err}<div class="row"><button type="button" data-a="go:connexion">Retour</button><button class="go">Envoyer le lien</button></div></form>`),
   motdepasse: () => door('Tous vos appareils seront déconnectés.', `<form data-s="reset"><h1 tabindex="-1">Nouveau mot de passe</h1>${pw('rpw', 'Mot de passe (12 caractères au minimum)', 'minlength="12" autocomplete="new-password"')}${err}<button class="go wide">Enregistrer</button></form>`),
   confidentialite: () => { const o = S.config.operator; return `<div class="doc"><h1 tabindex="-1">Confidentialité</h1><p>Vos données servent uniquement à votre suivi. Elles ne sont ni vendues, ni utilisées pour de la publicité, et l’application ne contient aucun outil de mesure d’audience.</p>
 <h2>Responsable</h2><p>${esc(o.name) || 'La personne qui administre ce serveur.'}${o.contact ? `<br>Contact : ${esc(o.contact)}` : ''}${o.hosting ? `<br>Hébergement : ${esc(o.hosting)}` : ''}</p>
-<h2>Données enregistrées</h2><ul><li>Votre adresse e-mail et une empreinte de votre mot de passe.</li><li>Pour chaque profil : nom, sexe, date de naissance, taille, mesures et rappels.</li><li>L’adresse e-mail de votre médecin et la liste de vos envois, sans les valeurs, pendant un an.</li></ul>
+<h2>Données enregistrées</h2><ul><li>Votre adresse e-mail et une empreinte de votre mot de passe.</li><li>Pour chaque profil : nom, sexe, date de naissance, taille, mesures, rappels, rendez-vous de prévention, vaccins et coordonnées de praticiens.</li><li>Vos connexions : date, adresse IP et type d’appareil, pendant 6 mois, pour la sécurité du compte.</li><li>L’adresse e-mail de votre médecin et la liste de vos envois, sans les valeurs, pendant un an.</li></ul>
 <h2>Base légale</h2><p>Votre consentement, donné à l’inscription. Pour un enfant de moins de 15 ans, il est donné avec le titulaire de l’autorité parentale.</p>
 <h2>Envoi au médecin</h2><p>Le PDF part par e-mail, uniquement à votre demande, avec les seules constantes que vous cochez. Un e-mail n’est pas chiffré de bout en bout : vérifiez bien l’adresse.</p>
+<h2>Ce que voit l’administrateur</h2><p>Votre adresse e-mail, l’état de votre compte et vos connexions, plus des totaux anonymes pour tout le site. L’interface d’administration ne donne accès ni à votre profil, ni à vos mesures. Comme pour tout service en ligne, la personne qui gère le serveur a techniquement accès à la base de données.</p>
 <h2>Vos droits</h2><p>Depuis « Mon compte », vous pouvez télécharger toutes vos données ou supprimer votre compte. La suppression est immédiate dans l’application. Vous pouvez aussi saisir la CNIL.</p><button data-a="home">Retour</button></div>`; },
 
   accueil() {
@@ -77,8 +87,9 @@ ${adult() && last('ta') ? `<section><h2>Tension sur 3 mois</h2>${chart('ta', p, 
   },
 
   suivi() {
+    const goal = (p) => (!isAdult(p) ? '' : S.target ? `<form class="panel gap" data-s="target"><h2>Objectif fixé par votre médecin</h2><div class="g2"><label for="gs">Systolique<input id="gs" inputmode="numeric" value="${p.bpTarget?.sys ?? ''}" placeholder="mmHg" required></label><label for="gd">Diastolique<input id="gd" inputmode="numeric" value="${p.bpTarget?.dia ?? ''}" placeholder="mmHg" required></label></div><p class="mut">Les alertes à partir de 180/110 restent actives, quel que soit l’objectif.</p>${err}<div class="row"><button class="go">Enregistrer l’objectif</button><button type="button" data-a="notarget">Annuler</button></div></form>` : `<div class="row gap"><span>${p.bpTarget ? `Objectif personnel : <strong>${p.bpTarget.sys}/${p.bpTarget.dia}</strong>` : 'Repère : <strong>135/85</strong>'}</span><button data-a="target">${p.bpTarget ? 'Modifier l’objectif' : 'Définir un objectif personnel'}</button>${p.bpTarget ? '<button data-a="cleartarget">Revenir à 135/85</button>' : ''}</div>`);
     const ks = kinds().flatMap((k) => (k === 'poids' ? ['poids', 'imc'] : [k])), k = ks.includes(S.chart) ? S.chart : ks[0], b = k === 'imc' ? 'poids' : k, m = last(b);
-    return `<div class="row sp"><div><h1 tabindex="-1">Suivi</h1><p class="mut">${esc(P().name)}</p></div>${S.data.length ? `<button class="go" data-a="share:${m ? b : ''}">Partager avec mon médecin</button>` : ''}</div><div class="chips">${ks.map((y) => `<button data-a="sui:${y}" aria-pressed="${y === k}">${y === 'imc' ? 'IMC' : METRICS[y].short}</button>`).join('')}</div><div class="row sp"><h2 class="m0">${k === 'imc' ? 'Indice de masse corporelle' : METRICS[k].name}</h2><div class="row per">${[[30, '30 jours'], [90, '3 mois'], [365, '1 an'], [1e5, 'Tout']].map(([d, l]) => `<button data-a="per:${d}" aria-pressed="${S.days === d}">${l}</button>`).join('')}</div></div>${m ? chart(k, P(), S.data, S.days) + advice(ev(m)) + table(k, P(), S.data, S.days) : `<div class="adv none"><p>Aucune mesure pour le moment.</p><button class="go" data-a="mes:${b}">Ajouter une mesure</button></div>`}`;
+    return `<div class="row sp"><div><h1 tabindex="-1">Suivi</h1><p class="mut">${esc(P().name)}</p></div>${S.data.length ? `<button class="go" data-a="share:${m ? b : ''}">Partager avec mon médecin</button>` : ''}</div><div class="chips">${ks.map((y) => `<button data-a="sui:${y}" aria-pressed="${y === k}">${y === 'imc' ? 'IMC' : METRICS[y].short}</button>`).join('')}</div><div class="row sp"><h2 class="m0">${k === 'imc' ? 'Indice de masse corporelle' : METRICS[k].name}</h2><div class="row per">${[[30, '30 jours'], [90, '3 mois'], [365, '1 an'], [1e5, 'Tout']].map(([d, l]) => `<button data-a="per:${d}" aria-pressed="${S.days === d}">${l}</button>`).join('')}</div></div>${m ? chart(k, P(), S.data, S.days) + (k === 'ta' ? goal(P()) : '') + advice(ev(m)) + table(k, P(), S.data, S.days) : `<div class="adv none"><p>Aucune mesure pour le moment.</p><button class="go" data-a="mes:${b}">Ajouter une mesure</button></div>`}`;
   },
 
   rappels() {
@@ -92,18 +103,27 @@ ${adult() && last('ta') ? `<section><h2>Tension sur 3 mois</h2>${chart('ta', p, 
     const s = S.share ??= { kinds: kinds().filter((k) => last(k)), from: isoAgo(90), to: isoDay() }, have = kinds().filter((k) => last(k));
     if (!have.length) return `<h1 tabindex="-1">Partager avec mon médecin</h1><div class="adv none"><p>Ajoutez une première mesure pour préparer un relevé.</p><button class="go" data-a="go:mesurer">Ajouter une mesure</button></div>`;
     const n = S.data.filter((m) => s.kinds.includes(m.kind) && isoDay(m.measuredAt) >= s.from && isoDay(m.measuredAt) <= s.to).length;
-    return `<h1 tabindex="-1">Partager avec mon médecin</h1><p class="mut">Seules les constantes cochées figurent dans le relevé de ${esc(P().name)}.</p><div class="two"><form data-s="share"><h3>Constantes à partager</h3>${have.map((k) => check(`h-${k}`, METRICS[k].name, `data-c="kind:${k}" ${s.kinds.includes(k) ? 'checked' : ''}`)).join('')}<h3 class="gap">Période</h3><div class="chips tight">${[[30, '30 jours'], [90, '3 mois'], [365, '1 an']].map(([d, l]) => `<button type="button" data-a="span:${d}" aria-pressed="${s.from === isoAgo(d) && s.to === isoDay()}">${l}</button>`).join('')}</div><div class="g2"><label for="from">Du<input id="from" type="date" data-c="from" value="${s.from}" max="${isoDay()}" required></label><label for="to">Au<input id="to" type="date" data-c="to" value="${s.to}" max="${isoDay()}" required></label></div><p class="mut">${n ? `${n} mesure${n > 1 ? 's' : ''} dans ce relevé.` : 'Aucune mesure ne correspond à ce choix.'}</p>${inp('doc', 'E-mail du médecin', 'type="email" required autocomplete="off" placeholder="dr.martin@exemple.fr"')}<label for="msg">Message (facultatif)<textarea id="msg" rows="3" maxlength="1000">${esc(F.msg)}</textarea></label>${check('copy', 'M’envoyer une copie')}${err}<button class="go wide" ${n ? '' : 'disabled'}>Envoyer le PDF au médecin</button></form>
+    return `<h1 tabindex="-1">Partager avec mon médecin</h1><p class="mut">Seules les constantes cochées figurent dans le relevé de ${esc(P().name)}.</p><div class="two"><form data-s="share"><h3>Constantes à partager</h3>${have.map((k) => check(`h-${k}`, METRICS[k].name, `data-c="kind:${k}" ${s.kinds.includes(k) ? 'checked' : ''}`)).join('')}<h3 class="gap">Période</h3><div class="chips tight">${[[30, '30 jours'], [90, '3 mois'], [365, '1 an']].map(([d, l]) => `<button type="button" data-a="span:${d}" aria-pressed="${s.from === isoAgo(d) && s.to === isoDay()}">${l}</button>`).join('')}</div><div class="g2"><label for="from">Du<input id="from" type="date" data-c="from" value="${s.from}" max="${isoDay()}" required></label><label for="to">Au<input id="to" type="date" data-c="to" value="${s.to}" max="${isoDay()}" required></label></div><p class="mut">${n ? `${n} mesure${n > 1 ? 's' : ''} dans ce relevé.` : 'Aucune mesure ne correspond à ce choix.'}</p>${contacts().some((x) => x.email) ? `<h3>Destinataire</h3><div class="chips tight">${contacts().filter((x) => x.email).map((x) => `<button type="button" data-a="todoc:${x.id}" aria-pressed="${F.doc === x.email}">${esc(x.name)}, ${ROLES[x.role].toLowerCase()}</button>`).join('')}</div>` : ''}${inp('doc', 'E-mail du médecin', 'type="email" required autocomplete="off" placeholder="dr.martin@exemple.fr"')}<label for="msg">Message (facultatif)<textarea id="msg" rows="3" maxlength="1000">${esc(F.msg)}</textarea></label>${check('copy', 'M’envoyer une copie')}${err}<button class="go wide" ${n ? '' : 'disabled'}>Envoyer le PDF au médecin</button></form>
 <aside><div class="panel"><h2>Garder un fichier</h2><p>Même choix de constantes et de période.</p><div class="row"><button data-a="file:pdf" ${n ? '' : 'disabled'}>Télécharger le PDF</button><button data-a="file:csv" ${n ? '' : 'disabled'}>Télécharger le CSV</button></div></div><section><h2>Envois précédents</h2>${S.shares.length ? S.shares.map((x) => `<div class="li"><div><h3>${esc(x.recipient)}</h3><small>${esc(x.name ?? 'Profil supprimé')}, le ${dt(x.sentAt, long)}<br>${x.kinds.map((k) => METRICS[k]?.name ?? k).join(', ')}, du ${dt(x.from + 'T12:00')} au ${dt(x.to + 'T12:00', long)}</small></div></div>`).join('') : '<p class="mut">Aucun envoi pour le moment.</p>'}</section></aside></div>`;
   },
 
   famille: () => `<h1 tabindex="-1">Famille</h1><p class="mut">Gérez votre carnet et ceux de vos enfants mineurs depuis un seul compte.</p><div class="two"><div>${S.me.profiles.map((p) => `<div class="li"><div><h3>${esc(p.name)}</h3><small>${ageAt(p.birthDate)} ans, ${format('taille', p.heightCm)} cm${p.isSelf ? ', votre profil' : isAdult(p) ? ', désormais majeur : téléchargez son relevé puis supprimez ce profil' : ', profil enfant'}</small></div><div class="row"><button data-a="who:${p.id}">${p.id === S.who ? 'Affiché' : 'Ouvrir'}</button>${p.isSelf ? '' : `<button data-a="kidel:${p.id}">Supprimer</button>`}</div></div>`).join('')}</div>${isAdult(S.me.profiles[0]) ? `<form class="panel" data-s="kid"><h2>Ajouter un enfant</h2>${inp('kn', 'Prénom', 'required maxlength="80" autocomplete="off"')}<div class="g2">${sexSelect('ksx', F.ksx, 1)}${inp('kcm', 'Taille (cm)', 'inputmode="decimal" required')}</div>${inp('kb', 'Date de naissance', `type="date" required max="${isoDay()}"`)}${check('kc', 'Je suis titulaire de l’autorité parentale et j’accepte l’enregistrement des données de santé de mon enfant.', 'required')}${err}<button class="go">Ajouter l’enfant</button><p class="mut gap">Dès 15 ans, un mineur peut consentir seul et créer son propre compte.</p></form>` : ''}</div>`,
 
-  constantes: () => `<h1 tabindex="-1">À surveiller aussi</h1><p class="mut">Ajoutez une constante au carnet de ${esc(P().name)} : elle apparaît dans Mesurer, Suivi et Partager.</p><section>${OPTIONAL.map((k) => { const on = P().extraMetrics.includes(k); return `<div class="li"><div><h3>${METRICS[k].name}</h3><p class="m0">${METRICS[k].optional}</p>${src(METRICS[k].tipSources)}</div><button data-a="ext:${k}" class="${on ? '' : 'go'}">${on ? 'Retirer' : 'Ajouter'}</button></div>`; }).join('')}</section><p class="mut">Retirer une constante la masque sans effacer ses mesures.</p>`,
 
   sources: () => `<h1 tabindex="-1">Sources</h1><p>Constance n’affiche que des repères d’autorités françaises et de l’OMS. L’application aide à suivre et à partager vos mesures : elle ne pose pas de diagnostic et ne remplace pas un médecin. Les repères de tension ne s’appliquent pas pendant la grossesse.</p><section>${Object.values(SOURCES).map(([o, t, u]) => `<div class="li"><div><h3><a href="${u}" target="_blank" rel="noopener">${t}</a></h3><small>${o}</small></div></div>`).join('')}</section>`,
 
-  compte: () => { const p = S.me.profiles[0]; return `<h1 tabindex="-1">Mon compte</h1><p class="mut">${esc(S.me.email)}</p><div class="two"><form data-s="self"><h2>Mon profil</h2><label for="pn">Prénom et nom<input id="pn" value="${esc(p.name)}" maxlength="80" required></label><div class="g2">${sexSelect('ps', p.sex)}<label for="pc">Taille (cm)<input id="pc" value="${String(p.heightCm).replace('.', ',')}" inputmode="decimal" required></label></div><label for="pb">Date de naissance<input id="pb" type="date" value="${p.birthDate}" max="${isoDay()}" required></label>${err}<button class="go">Enregistrer</button></form><div><form data-s="newpw"><h2>Changer de mot de passe</h2>${pw('o1', 'Mot de passe actuel', 'autocomplete="current-password"')}${pw('o2', 'Nouveau mot de passe', 'minlength="12" autocomplete="new-password"')}<button>Changer</button></form><section><h2>Mes données</h2><p>Téléchargez tout le contenu de votre compte, enfants compris.</p><div class="row"><button data-a="dump">Télécharger mes données</button><button class="danger" data-a="kill">Supprimer mon compte</button></div></section><p class="gap"><a href="#confidentialite">Confidentialité</a></p></div></div>`; },
+  compte: () => { const p = S.me.profiles[0]; if (isAdmin()) return `<h1 tabindex="-1">Mon compte</h1><p class="mut">${esc(S.me.email)}, administrateur</p>${S.me.mfa ? '' : '<div class="adv warn"><p>Activez la double authentification pour ouvrir l’administration.</p></div>'}<div class="two">${mfaPanel()}${pwForm()}</div>`; return `<h1 tabindex="-1">Mon compte</h1><p class="mut">${esc(S.me.email)}</p><div class="two"><form data-s="self"><h2>Mon profil</h2><label for="pn">Prénom et nom<input id="pn" value="${esc(p.name)}" maxlength="80" required></label><div class="g2">${sexSelect('ps', p.sex)}<label for="pc">Taille (cm)<input id="pc" value="${String(p.heightCm).replace('.', ',')}" inputmode="decimal" required></label></div><label for="pb">Date de naissance<input id="pb" type="date" value="${p.birthDate}" max="${isoDay()}" required></label>${err}<button class="go">Enregistrer</button></form><div>${mfaPanel()}<section>${pwForm()}</section><section><h2>Mes données</h2><p>Téléchargez tout le contenu de votre compte, enfants compris.</p><div class="row"><button data-a="dump">Télécharger mes données</button><button class="danger" data-a="kill">Supprimer mon compte</button></div></section><p class="gap"><a href="#confidentialite">Confidentialité</a></p></div></div>`; },
 };
+
+/* ---------- Double authentification ---------- */
+const pwForm = () => `<form data-s="newpw"><h2>Changer de mot de passe</h2>${pw('o1', 'Mot de passe actuel', 'autocomplete="current-password"')}${pw('o2', 'Nouveau mot de passe', 'minlength="12" autocomplete="new-password"')}<button>Changer</button></form>`;
+const qr = (text) => { const c = qrcode(0, 'M'); c.addData(text); c.make(); return c.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); };
+function mfaPanel() {
+  const m = S.mfa;
+  if (m?.codes) return `<div class="panel"><h2>Vos codes de secours</h2><p>Gardez-les ailleurs que sur votre téléphone. Chacun sert une seule fois si vous perdez votre application. Ils ne seront plus affichés.</p><pre class="codes">${m.codes.join('\n')}</pre><div class="row"><button class="go" data-a="mfaok">J’ai noté mes codes</button><button data-a="codes">Télécharger</button></div></div>`;
+  if (m?.key) return `<form class="panel" data-s="mfaon"><h2>Associer votre application</h2><p>Scannez ce code avec une application d’authentification, par exemple Aegis, FreeOTP ou Google Authenticator.</p><div class="qr">${qr(m.uri)}</div>${isApp ? `<p><a href="${esc(m.uri)}">Ouvrir mon application d’authentification</a></p>` : ''}<p>Ou recopiez cette clé :<br><code class="brk">${m.key.replace(/(.{4})(?=.)/g, '$1 ')}</code></p><label for="mc">Code à 6 chiffres<input id="mc" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" required></label>${err}<div class="row"><button class="go">Activer</button><button type="button" data-a="mfano">Annuler</button></div></form>`;
+  return `<div><h2>Double authentification</h2>${S.me.mfa ? `<p><span class="tag ok">Activée</span></p><p>Un code de votre téléphone est demandé à chaque connexion.</p>${isAdmin() ? '' : '<button data-a="mfaoff">Désactiver</button>'}` : '<p>Protégez votre compte avec un code de votre téléphone, en plus du mot de passe.</p><button class="go" data-a="mfaset">Activer</button>'}</div>`;
+}
 
 /* ---------- Rendu ---------- */
 let ticker;
@@ -111,7 +131,7 @@ const nbsp = (h) => h.replace(/ ([:?;!%»])(?=[\s<])/g, '\u00a0$1');
 function render(focus) {
   const active = document.activeElement?.id, open = $('tab')?.open; resetCharts(); clearInterval(ticker);
   const html = nbsp(VIEWS[S.view]());
-  app.innerHTML = PUBLIC.includes(S.view) ? html : `<div class="app"><nav aria-label="Navigation principale"><b>Constance</b>${NAV.map(([k, l, d]) => `<a class="${d ? 'd' : ''}" href="#${k}" ${k === S.view ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>${l}</a>`).join('')}</nav><main><div class="top">${S.me.profiles.length > 1 ? `<select id="who" data-c="who" aria-label="Carnet affiché">${S.me.profiles.map((p) => `<option value="${p.id}" ${p.id === S.who ? 'selected' : ''}>${esc(p.name)}, ${ageAt(p.birthDate)} ans</option>`).join('')}</select>` : ''}<button data-a="logout" class="nw">Quitter</button></div>${html}<div class="more">${NAV.filter((n) => n[2]).map(([k, l]) => `<a href="#${k}">${l}</a>`).join('')}</div></main></div>`;
+  app.innerHTML = PUBLIC.includes(S.view) ? html : `<div class="app"><nav aria-label="Navigation principale"><b>Constance</b>${navOf().map(([k, l, d]) => `<a class="${d ? 'd' : ''}" href="#${k}" ${k === S.view ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>${l}</a>`).join('')}</nav><main><div class="top">${!isAdmin() && S.me.profiles.length > 1 ? `<select id="who" data-c="who" aria-label="Carnet affiché">${S.me.profiles.map((p) => `<option value="${p.id}" ${p.id === S.who ? 'selected' : ''}>${esc(p.name)}, ${ageAt(p.birthDate)} ans</option>`).join('')}</select>` : ''}<button data-a="logout" class="nw">Quitter</button></div>${html}${isAdmin() ? '' : `<div class="more">${NAV.filter((n) => n[2]).map(([k, l]) => `<a href="#${k}">${l}</a>`).join('')}</div>`}</main></div>`;
   observeCharts(app);
   if (open && $('tab')) $('tab').open = true;
   if (focus) { scrollTo(0, 0); app.querySelector('h1')?.focus({ preventScroll: true }); } else if (active) $(active)?.focus({ preventScroll: true });
@@ -126,31 +146,43 @@ const go = (v) => { if (location.hash.slice(1) === v) { S.view = v; render(true)
 class Invalid extends Error {}
 const bad = (m) => { throw new Invalid(m); };
 function report(e, form) {
-  if (e.status === 401 && S.me) { reset(); syncNotifications([], []); setToken(null); go('connexion'); toast(e.message); return; }
+  if (e.status === 401 && S.me) { reset(); syncNotifications([], [], {}); setToken(null); go('connexion'); toast(e.message); return; }
   if (!(e instanceof Invalid) && e.status === undefined) console.error(e);
   const text = e instanceof Invalid || e.status !== undefined ? e.message : 'Une erreur inattendue est survenue. Réessayez.', slot = form?.querySelector('#err');
   if (slot) slot.textContent = text; else toast(text);
 }
 /** Boîte de confirmation ; renvoie null, ou le mot de passe saisi (chaîne vide si non demandé). */
-const confirmBox = (title, text, yes, { danger, password } = {}) => new Promise((ok) => {
-  const d = $('dlg'); d.innerHTML = nbsp(`<form method="dialog"><h2>${title}</h2><p>${text}</p>${password ? pw('dpw', 'Mot de passe', 'autocomplete="current-password"') : ''}<div class="row"><button value="yes" class="${danger ? 'danger' : 'go'}">${yes}</button><button value="no" formnovalidate>Annuler</button></div></form>`);
-  d.returnValue = ''; d.onclose = () => { const v = d.returnValue === 'yes' ? $('dpw')?.value ?? '' : null; d.innerHTML = ''; ok(v); }; d.showModal();
+const confirmBox = (title, text, yes, { danger, password, code } = {}) => new Promise((ok) => {
+  const d = $('dlg'); d.innerHTML = nbsp(`<form method="dialog"><h2>${title}</h2><p>${text}</p>${password ? pw('dpw', 'Mot de passe', 'autocomplete="current-password"') : ''}${code ? '<label for="dcode">Code de vérification ou de secours<input id="dcode" required minlength="6" autocomplete="one-time-code"></label>' : ''}<div class="row"><button value="yes" class="${danger ? 'danger' : 'go'}">${yes}</button><button value="no" formnovalidate>Annuler</button></div></form>`);
+  d.returnValue = ''; d.onclose = () => { const v = d.returnValue === 'yes' ? (code ? [$('dpw').value, $('dcode').value] : $('dpw')?.value ?? '') : null; d.innerHTML = ''; ok(v); }; d.showModal();
 });
 
+/** Valeur extrême : fenêtre avec le bon numéro à appeler, doublée d'une notification sur Android. */
+function raiseAlert(list) {
+  const hits = list.filter((m) => Date.now() - new Date(m.measuredAt) < DAY).map((m) => [m, ev(m)]).filter(([, r]) => r.call), hit = hits.find(([, r]) => r.call === '15') ?? hits[0]; if (!hit) return;
+  const [m, r] = hit, doc = doctorToCall(contacts(), !adult()), M = METRICS[m.kind], sos = r.call === '15';
+  const call15 = `<a class="btn ${sos ? 'sos' : ''}" href="tel:15">Appeler le 15</a>`, callDoc = doc ? `<a class="btn ${sos ? '' : 'go'}" href="tel:${esc(tel(doc.phone))}">Appeler ${esc(doc.name)}</a>` : '';
+  const d = $('dlg'); d.innerHTML = nbsp(`<form method="dialog" class="al-box"><h2>${r.title}</h2><p class="tm">${format(m.kind, m.value, m.value2)} <small>${M.unit}</small></p><p><strong>${sos ? 'Cette valeur peut correspondre à une urgence.' : `Appelez votre ${adult() ? 'médecin traitant' : 'médecin ou pédiatre'}.`}</strong></p>${r.tips.map((t) => `<p>${t}</p>`).join('')}${sos ? '' : `<p>${URGENCE}</p>`}<div class="row">${sos ? call15 + callDoc : callDoc + call15}</div><p class="mut gap">Personne sourde ou malentendante : 114 par SMS.${doc || sos ? '' : ' Ajoutez le numéro de votre médecin dans « Praticiens » pour l’appeler d’ici.'}</p><button value="ok">J’ai compris</button></form>`);
+  d.onclose = () => { d.innerHTML = ''; }; d.showModal(); notifyAlert(sos, S.who, m.kind).catch(console.error);
+}
+
 /* ---------- Données ---------- */
+const contacts = () => (S.care[S.who] ?? EMPTY).contacts;
+const allowNotifications = async () => { if (isApp && !(await askNotifications())) toast('Autorisez les notifications de Constance dans les réglages d’Android.'); };
 const loadData = async () => { const who = S.who, d = await api('GET', `/profiles/${who}/measurements`); if (who === S.who) S.data = d; };
 async function boot() {
-  S.me = await api('GET', '/me'); if (!S.me.profiles.some((p) => p.id === S.who)) S.who = S.me.profiles[0].id;
-  [S.reminders, S.shares] = await Promise.all([api('GET', '/reminders'), api('GET', '/shares'), loadData()]);
+  S.me = await api('GET', '/me'); if (isAdmin() || !S.me.profiles.length) return;
+  if (!S.me.profiles.some((p) => p.id === S.who)) S.who = S.me.profiles[0].id;
+  [S.reminders, S.shares] = await Promise.all([api('GET', '/reminders'), api('GET', '/shares'), loadData(), ...S.me.profiles.map(async (p) => { S.care[p.id] = await api('GET', `/profiles/${p.id}/care`); })]);
   F.doc ??= S.me.doctorEmail ?? ''; sync();
 }
-const sync = () => syncNotifications(S.reminders, S.me.profiles).catch((e) => { console.error(e); toast('Les notifications n’ont pas pu être programmées.'); });
+const sync = () => syncNotifications(S.reminders, S.me.profiles, S.care).catch((e) => { console.error(e); toast('Les notifications n’ont pas pu être programmées.'); });
 const putProfile = (p) => { S.me.profiles = S.me.profiles.map((x) => (x.id === p.id ? p : x)); };
-async function open(id) { S.who = id; S.data = []; S.share = null; S.result = null; S.readings = []; S.waitUntil = 0; S.series = false; F = { doc: F.doc }; await loadData(); }
+async function open(id) { S.who = id; S.data = []; S.share = null; S.result = null; S.readings = []; S.waitUntil = 0; S.series = false; S.edit = null; S.target = false; F = { doc: F.doc }; await loadData(); }
 async function saveReminder(kind, enabled, schedule) {
   await api('PUT', `/profiles/${S.who}/reminders/${kind}`, { enabled, schedule });
   S.reminders = [...S.reminders.filter((r) => !(r.profileId === S.who && r.kind === kind)), { profileId: S.who, kind, enabled, schedule }];
-  if (enabled && isApp && !(await askNotifications())) toast('Autorisez les notifications de Constance dans les réglages d’Android.');
+  if (enabled) await allowNotifications();
 }
 const add = async (m) => { const r = await api('POST', `/profiles/${S.who}/measurements`, m); await loadData(); return r; };
 const whenOf = () => { if (!F.when) return new Date().toISOString(); const d = new Date(F.when); if (Number.isNaN(+d) || d > Date.now() + 60e3) bad('La date de la mesure ne peut pas être dans le futur.'); return d.toISOString(); };
@@ -168,21 +200,37 @@ const ACT = {
   file: async (f) => { const s = selection(); await saveFile(await api('POST', `/profiles/${S.who}/export`, { ...s, format: f }, { blob: true }), `releve-${s.from}-${s.to}.${f}`); },
   dump: async () => saveFile(await api('GET', '/me/export', undefined, { blob: true }), 'constance-export.json'),
   who: async (id) => { await open(id); go('accueil'); },
-  ext: async (k) => { const e = P().extraMetrics, on = e.includes(k); putProfile(await api('PATCH', `/profiles/${S.who}`, { extraMetrics: on ? e.filter((x) => x !== k) : [...e, k] })); S.share = null; render(); toast(`${METRICS[k].name} ${on ? 'retirée du' : 'ajoutée au'} suivi`.replace(/^Tour de taille (\S+)ée/, 'Tour de taille $1é')); },
+  todoc: (id) => { F.doc = contacts().find((x) => x.id === id).email; render(); },
+  target: async () => { if ((await confirmBox('Un objectif fixé par votre médecin', 'Seul un médecin peut définir un objectif de tension personnel, selon votre âge, vos maladies et vos traitements. Ne le choisissez jamais vous-même. Sans indication de sa part, gardez le repère de 135/85.', 'J’ai compris')) === null) return; S.target = true; render(); $('gs').focus(); },
+  notarget: () => { S.target = false; render(); },
+  cleartarget: async () => { putProfile(await api('PATCH', `/profiles/${S.who}`, { bpTarget: null })); render(); toast('Repère de 135/85 rétabli'); },
+  mfaset: async () => { const v = await confirmBox('Activer la double authentification', 'Confirmez votre mot de passe pour commencer.', 'Continuer', { password: 1 }); if (v === null) return; S.mfa = await api('POST', '/me/mfa/setup', { password: v }); render(); $('mc').focus(); },
+  mfano: () => { S.mfa = null; render(); }, mfaok: () => { S.mfa = null; render(); toast('Double authentification activée'); },
+  codes: () => saveFile(new Blob([`Codes de secours Constance, ${S.me.email}\n\n${S.mfa.codes.join('\n')}\n`], { type: 'text/plain' }), 'constance-codes-de-secours.txt'),
+  mfaoff: async () => { const v = await confirmBox('Désactiver la double authentification ?', 'Seul votre mot de passe protégera votre compte.', 'Désactiver', { danger: 1, password: 1, code: 1 }); if (v === null) return; await api('POST', '/me/mfa/disable', { password: v[0], code: v[1] }); S.me.mfa = false; render(); toast('Double authentification désactivée'); },
   del: async (id) => { if ((await confirmBox('Supprimer cette mesure ?', 'Elle disparaîtra du suivi et des prochains relevés.', 'Supprimer', { danger: 1 })) === null) return; await api('DELETE', `/measurements/${id}`); await boot(); render(); toast('Mesure supprimée'); },
   kidel: async (id) => { const p = S.me.profiles.find((x) => x.id === id); if ((await confirmBox(`Supprimer le profil de ${esc(p.name)} ?`, 'Toutes ses mesures seront effacées définitivement.', 'Supprimer', { danger: 1 })) === null) return; await api('DELETE', `/profiles/${id}`); await boot(); render(); toast('Profil supprimé'); },
   kill: async () => { const v = await confirmBox('Supprimer votre compte ?', 'Votre compte, vos mesures et celles de vos enfants seront effacés définitivement.', 'Supprimer mon compte', { danger: 1, password: 1 }); if (v === null) return; await api('POST', '/me/delete', { password: v }); leave(); toast('Compte supprimé'); },
   logout: async () => { try { await api('POST', '/auth/logout'); } finally { leave(); } },
 };
-function leave() { setToken(null); syncNotifications([], []); F = {}; reset(); go('connexion'); }
+function leave() { setToken(null); syncNotifications([], [], {}); F = {}; reset(); go('connexion'); }
 
+const entered = async (r) => { if (isApp) setToken(r.token); await boot(); go(isAdmin() ? 'admin' : 'accueil'); };
 let secret = ''; // jeton reçu par e-mail
 const SUBMIT = {
   async login() {
     if (isApp) setServer($('srv').value.trim());
     const r = await api('POST', '/auth/login', { email: $('mail').value.trim(), password: $('pw').value, client: isApp ? 'app' : 'web' });
-    if (isApp) setToken(r.token); await boot(); go('accueil');
+    if (r.mfa) { S.ticket = r.mfa; F.otp = ''; return go('code'); }
+    await entered(r);
   },
+  async code() { const r = await api('POST', '/auth/mfa', { ticket: S.ticket, code: $('otp').value.trim(), client: isApp ? 'app' : 'web' }); S.ticket = null; F.otp = ''; await entered(r); },
+  async profile() { heightOf('ncm'); await api('POST', '/me/profile', { name: F.nn, sex: $('nsx').value, birthDate: F.nb, heightCm: num(F.ncm), consent: true }); await boot(); go('accueil'); },
+  async target() {
+    const sys = num($('gs').value), dia = num($('gd').value); if (!(sys >= 100 && sys <= 170 && dia >= 55 && dia <= 105 && Number.isInteger(sys + dia))) bad('Entrez un objectif entre 100/55 et 170/105.');
+    putProfile(await api('PATCH', `/profiles/${S.who}`, { bpTarget: { sys, dia, fixedByDoctor: true } })); S.target = false; render(); toast('Objectif enregistré');
+  },
+  async mfaon() { S.mfa = await api('POST', '/me/mfa/enable', { code: $('mc').value.replace(/\s/g, '') }); S.me.mfa = true; render(); },
   async signup() {
     if (S.step === 1) { if (isApp) setServer($('srv').value.trim()); F.nmail = F.nmail.trim(); S.step = 2; return render(true); }
     if (S.step === 2) { F.nsx = $('nsx').value; heightOf('ncm'); if (ageAt(F.nb) < 15) bad('Avant 15 ans, un parent crée le profil depuis son propre compte.'); S.step = 3; return render(true); }
@@ -199,7 +247,7 @@ const SUBMIT = {
   },
   async one() {
     const m = METRICS[S.kind], v = num(F.one); if (!(v >= m.min && v <= m.max)) bad(`Entrez une valeur entre ${String(m.min).replace('.', ',')} et ${m.max} ${m.unit}.`);
-    S.result = await add({ kind: S.kind, value: v, measuredAt: whenOf() }); if (S.kind === 'taille') S.me = await api('GET', '/me'); F.one = F.when = ''; render(true);
+    S.result = await add({ kind: S.kind, value: v, measuredAt: whenOf() }); if (S.kind === 'taille') S.me = await api('GET', '/me'); F.one = F.when = ''; render(true); raiseAlert(S.result);
   },
   async bp() {
     const a = num(F.sys), b = num(F.dia), c = F.pul?.trim() ? num(F.pul) : null, int = Number.isInteger;
@@ -208,7 +256,7 @@ const SUBMIT = {
     if (c !== null && !(int(c) && c >= 25 && c <= 250)) bad('Entrez un pouls entre 25 et 250, ou laissez le champ vide.');
     const all = [...S.readings, [a, b, c]];
     if (all.length === 3) { S.result = await add({ kind: 'ta', readings: all, measuredAt: whenOf() }); S.readings = []; F.when = ''; } else { S.readings = all; S.waitUntil = Date.now() + WAIT; }
-    F.sys = F.dia = F.pul = ''; render(!!S.result);
+    F.sys = F.dia = F.pul = ''; render(!!S.result); if (S.result) raiseAlert(S.result);
   },
   async rem(form) {
     const k = form.dataset.k, on = $(`on-${k}`).checked;
@@ -229,6 +277,10 @@ const SUBMIT = {
   async newpw() { await api('POST', '/me/password', { current: $('o1').value, password: $('o2').value }); render(); toast('Mot de passe changé. Vos autres appareils sont déconnectés.'); },
 };
 
+const ctx = { get S() { return S; }, get F() { return F; }, P: () => P(), inp, check, err, render, toast, confirmBox, sync: () => sync(), reminder, allowNotifications };
+const CARE = care(ctx), ADM = admin(ctx);
+Object.assign(VIEWS, CARE.VIEWS, ADM.VIEWS); Object.assign(ACT, CARE.ACT, ADM.ACT); Object.assign(SUBMIT, CARE.SUBMIT, ADM.SUBMIT);
+
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-a]'); if (!b) return;
   const [a, ...x] = b.dataset.a.split(':'); b.disabled = true;
@@ -243,6 +295,7 @@ app.addEventListener('input', (e) => { const t = e.target; if (t.id && !['passwo
 app.addEventListener('change', async (e) => {
   const t = e.target, [a, x] = (t.dataset.c ?? '').split(':');
   if (a === 'who') { try { await ACT.who(t.value); } catch (er) { report(er); } }
+  if (a === 'vrem') { try { await saveReminder('vaccins', t.checked, {}); sync(); toast(t.checked ? 'Rappels activés' : 'Rappels désactivés'); } catch (er) { t.checked = !t.checked; report(er); } }
   if (a === 'kind') { S.share.kinds = t.checked ? [...S.share.kinds, x] : S.share.kinds.filter((k) => k !== x); render(); }
   if ((a === 'from' || a === 'to') && t.value) { S.share[a] = t.value; render(); }
 });
@@ -252,12 +305,17 @@ function route() {
   if (m) { secret = m[2]; h = m[1]; history.replaceState(null, '', `#${h}`); }
   if (!VIEWS[h] || (['confirmer', 'motdepasse'].includes(h) && !secret)) h = S.me ? 'accueil' : 'connexion';
   if (!PUBLIC.includes(h) && !S.me) h = 'connexion';
-  if (S.me && ['connexion', 'inscription', 'oubli'].includes(h)) h = 'accueil';
+  if (h === 'code' && !S.ticket) h = 'connexion';
+  if (S.me && ['connexion', 'inscription', 'oubli', 'code', 'profil'].includes(h)) h = 'accueil';
+  if (S.me && !['confidentialite', 'motdepasse', 'confirmer'].includes(h)) {
+    if (isAdmin()) { if (!ADMIN_NAV.some(([k]) => k === h)) h = 'admin'; if (!S.me.mfa) h = 'compte'; } else if (!S.me.profiles.length) h = 'profil'; else if (ADM.VIEWS[h]) h = 'accueil';
+  }
+  if (S.view !== h) { S.edit = null; S.target = false; S.mfa = null; }
   if (h !== 'inscription') S.step = 1; if (h !== 'mesurer') S.result = null; if (h !== 'accueil') S.series = false;
-  S.view = h; render(true);
+  S.view = h; render(true); if (isAdmin()) ADM.load(h).catch(report);
 }
 addEventListener('hashchange', route);
-const refresh = () => { if (S.me && !document.querySelector('dialog[open]') && !['mesurer', 'partager'].includes(S.view)) boot().then(() => render()).catch(report); };
+const refresh = () => { if (S.me && !isAdmin() && S.me.profiles.length && !S.edit && !S.target && !S.mfa && !document.querySelector('dialog[open]') && !['mesurer', 'partager'].includes(S.view)) boot().then(() => render()).catch(report); };
 addEventListener('app-resume', refresh);
 
 const ready = (async () => {
@@ -267,5 +325,5 @@ const ready = (async () => {
   }
   route();
 })();
-onNotificationTap(async ({ profile, kind }) => { await ready; if (!S.me) return; try { if (S.me.profiles.some((p) => p.id === profile)) await open(profile); ACT.mes(kind); } catch (e) { report(e); } });
-onBack(() => { if ($('dlg').open) { $('dlg').close('no'); return true; } if (['accueil', 'connexion'].includes(S.view)) return false; go(S.me ? 'accueil' : 'connexion'); return true; });
+onNotificationTap(async ({ profile, kind }) => { await ready; if (!S.me) return; try { if (S.me.profiles.some((p) => p.id === profile)) await open(profile); if (METRICS[kind]) ACT.mes(kind); else go(VIEWS[kind] ? kind : 'accueil'); } catch (e) { report(e); } });
+onBack(() => { if ($('dlg').open) { $('dlg').close('no'); return true; } if (['accueil', 'admin', 'connexion'].includes(S.view)) return false; go(S.me ? 'accueil' : 'connexion'); return true; });

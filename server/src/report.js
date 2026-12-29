@@ -69,7 +69,7 @@ export function buildPdf({ profile, measurements, heights, kinds, from, to, tz }
   }
   doc.moveDown(0.4);
   doc.font('R').fontSize(9).fillColor(MUT);
-  if (kinds.includes('ta')) doc.text('Chaque tension est la moyenne de 3 prises consécutives, mesurées à domicile.' + (isAdult(profile) ? ` Repère d’automesure de l’adulte : 135/85 mmHg (${SOURCES.hasTA[0]}).` : ''), 50);
+  if (kinds.includes('ta')) doc.text('Chaque tension est la moyenne de 3 prises consécutives, mesurées à domicile.' + (isAdult(profile) ? (profile.bpTarget ? ` Objectif personnel saisi par le patient comme fixé par son médecin : ${profile.bpTarget.sys}/${profile.bpTarget.dia} mmHg.` : '') + ` Repère d’automesure de l’adulte : 135/85 mmHg (${SOURCES.hasTA[0]}).` : ''), 50);
   doc.text('Mesures saisies par le patient ou son représentant légal, non vérifiées. Ce document n’est pas un diagnostic.', 50);
   doc.moveDown(0.8);
 

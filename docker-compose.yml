@@ -24,7 +24,8 @@ services:
       OPERATOR_NAME: ${OPERATOR_NAME:-}
       OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
       OPERATOR_HOSTING: ${OPERATOR_HOSTING:-}
-      SIGNUP_OPEN: ${SIGNUP_OPEN:-true}
+      APP_SECRET: ${APP_SECRET:?APP_SECRET manque dans .env}
+      SIGNUP_OPEN: ${SIGNUP_OPEN:-false}
       DAILY_SHARES: ${DAILY_SHARES:-10}
     networks: [front, back]
     read_only: true

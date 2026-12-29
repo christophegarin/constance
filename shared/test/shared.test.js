@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, averageReadings, bpSeries, ageAt, valueAt, occurrences, seriesTimes, cleanSchedule, kindsFor } from '../index.js';
+import { evaluate, averageReadings, bpSeries, ageAt, valueAt, occurrences, seriesTimes, cleanSchedule, kindsFor, references, plusMonths, dueOn, preventionFor, preventionAlarms, vaccinePlan, VACCINES } from '../index.js';
 
-const adult = { sex: 'F', birthDate: '1980-05-10', heightCm: 170, extraMetrics: [] };
-const kid = { sex: 'M', birthDate: '2016-06-01', heightCm: 140, extraMetrics: [] };
+const adult = { sex: 'F', birthDate: '1980-05-10', heightCm: 170 };
+const kid = { sex: 'M', birthDate: '2016-06-01', heightCm: 140 };
 const m = (kind, value, value2) => ({ kind, value, value2, measuredAt: '2026-06-01T10:00:00Z' });
 const lvl = (...a) => evaluate(m(...a), adult).level;
 
@@ -57,12 +57,48 @@ test('rappels', () => {
   assert.equal(cleanSchedule('ta', { morning: '25:00', evening: '21:00' }), null);
 });
 test('toutes les sources citées existent', async () => {
-  const { SOURCES, REMINDERS } = await import('../index.js'), { readFileSync } = await import('node:fs');
+  const { SOURCES, REMINDERS, PREVENTION } = await import('../index.js'), { readFileSync } = await import('node:fs');
   const code = readFileSync(new URL('../metrics.js', import.meta.url), 'utf8').split('export const URGENCE')[1];
-  const cited = [...code.matchAll(/'((?:ameli|has|oms|ffc|cnam)[A-Za-z0-9]*)'/g)].map((x) => x[1]).concat(Object.values(REMINDERS).flatMap((x) => x.sources));
+  const cited = [...code.matchAll(/'((?:ameli|has|oms|ffc|ffd|cnam|sfmu)[A-Za-z0-9]*)'/g)].map((x) => x[1]).concat(Object.values(REMINDERS).flatMap((x) => x.sources), Object.values(PREVENTION).flatMap((x) => x.sources));
   assert.ok(cited.length > 20); for (const k of cited) assert.ok(SOURCES[k], k);
 });
 test('la taille n’est proposée qu’aux mineurs', () => {
   assert.ok(!kindsFor(adult).includes('taille'));
   assert.ok(kindsFor({ ...kid, birthDate: '2020-01-01' }).includes('taille'));
+});
+test('valeurs extrêmes : médecin ou 15', () => {
+  const call = (p, ...a) => evaluate(m(...a), p).call, at = (list, f) => list.map(f);
+  assert.deepEqual(at([[220, 90], [219, 90], [180, 90], [179, 109], [150, 110], [91, 60], [90, 60], [71, 40], [70, 40]], (x) => call(adult, 'ta', ...x)), ['15', 'medecin', 'medecin', null, 'medecin', null, 'medecin', 'medecin', '15']);
+  assert.deepEqual(at([130, 129, 41, 40], (v) => call(adult, 'fc', v)), ['15', null, null, '15']);
+  assert.deepEqual(at([91, 90], (v) => call(adult, 'spo2', v)), [null, '15']);
+  assert.deepEqual(at([0.69, 0.7, 2.49, 2.5], (v) => call(adult, 'gly', v)), ['medecin', null, null, 'medecin']);
+  assert.deepEqual(at([35.2, 35.3, 39.9, 40], (v) => call(adult, 'temp', v)), ['15', null, null, 'medecin']);
+  assert.deepEqual(at([45, 159, 160], (v) => call(kid, 'fc', v)), [null, null, '15']);
+  assert.equal(call({ ...kid, birthDate: '2026-04-15' }, 'temp', 38.1), '15');
+});
+test('objectif de tension personnel, sans masquer les alertes', () => {
+  const p = { ...adult, bpTarget: { sys: 145, dia: 90 } }, e = (...a) => evaluate(m('ta', ...a), p);
+  assert.equal(e(140, 88).level, 'ok'); assert.equal(e(145, 80).level, 'warn'); assert.equal(e(130, 90).level, 'warn'); assert.equal(e(180, 80).call, 'medecin');
+  assert.deepEqual(references('ta', p).map((r) => r[0]), [145, 90]); assert.deepEqual(references('ta', adult).map((r) => r[0]), [135, 85]);
+});
+test('prévention : échéances', () => {
+  assert.equal(plusMonths('2026-08-31', 6), '2027-02-28'); assert.equal(plusMonths('2026-12-15', 1), '2027-01-15'); assert.equal(plusMonths('2026-12-15', 12), '2027-12-15');
+  assert.equal(dueOn({ lastOn: '2026-01-10', everyMonths: 6, appointmentOn: null }), '2026-07-10');
+  assert.equal(dueOn({ lastOn: '2026-01-10', everyMonths: 6, appointmentOn: '2026-08-01' }), '2026-08-01');
+  const on = new Date(2026, 5, 1);
+  assert.deepEqual(preventionFor({ sex: 'F', birthDate: '1970-01-01' }, on), ['dents', 'sein', 'col', 'colorectal', 'vue']);
+  assert.deepEqual(preventionFor({ sex: 'M', birthDate: '2016-01-01' }, on), ['dents', 'enfant']);
+  assert.equal(preventionAlarms({ lastOn: '2026-01-10', everyMonths: 6, appointmentOn: null, remind: true }, on).length, 2);
+  assert.equal(preventionAlarms({ lastOn: '2026-01-10', everyMonths: 6, appointmentOn: null, remind: false }, on).length, 0);
+});
+test('vaccins : étape en cours, faite ou à venir', () => {
+  const st = (birth, rec, id, day = '2026-06-01') => vaccinePlan(birth, rec.map(([vaccine, givenOn]) => ({ vaccine, givenOn })), day).filter((x) => x.id === id).map((x) => `${x.status}:${x.age}`);
+  assert.deepEqual(st('1980-05-10', [], 'dtcap'), ['check:540', 'later:780']);
+  assert.deepEqual(st('1980-05-10', [['dtcap', '2025-06-01']], 'dtcap'), ['done:540', 'later:780']); // dose des 45 ans
+  assert.deepEqual(st('1980-05-10', [['dtcap', '2005-06-01']], 'dtcap'), ['check:540', 'later:780']);
+  assert.deepEqual(st('1950-01-01', [['grippe', '2025-11-01']], 'grippe'), ['done:undefined']); assert.deepEqual(st('1950-01-01', [['grippe', '2024-11-01']], 'grippe'), ['check:null']);
+  assert.deepEqual(st('2026-02-01', [['hepb', '2026-04-03']], 'hepb', '2026-04-20'), ['done:2', 'later:4']);
+  assert.deepEqual(st('2026-02-01', [['hepb', '2026-04-03']], 'hepb', '2026-06-20'), ['check:4', 'later:11']);
+  assert.deepEqual(st('1980-05-10', [], 'rota'), []); assert.deepEqual(st('1980-05-10', [], 'pneumo'), ['later:780']); assert.deepEqual(st('2016-06-01', [], 'ror'), ['check:16']);
+  assert.ok(vaccinePlan('1960-01-01', [], '2026-06-01').every((x) => VACCINES[x.id]));
 });

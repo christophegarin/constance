@@ -1,15 +1,21 @@
 # Constance
 
-Carnet de suivi des constantes de santé, sur le web et sur Android : tension, pouls, oxygène, poids, IMC, et croissance des enfants.
+Carnet de suivi des constantes de santé, sur le web et sur Android : tension, pouls, oxygène, poids, IMC, glycémie, tour de taille, température, et croissance des enfants.
 
 - **Tension en trois mesures**, moyenne calculée automatiquement
 - **Repères et conseils** issus de l'Assurance Maladie, de la HAS, de la Fédération française de cardiologie et de l'OMS ([liste et vérifications](docs/SOURCES.md))
+- **Objectif de tension personnel**, quand votre médecin en a fixé un ; sinon 135/85
+- **Alertes** si une valeur est extrême : fenêtre à l'écran et notification Android, avec le bon numéro, 15 ou médecin traitant
 - **Graphiques** comparés aux repères
 - **Rappels** par notification Android, qui fonctionnent hors ligne une fois réglés
 - **Export** PDF et CSV
 - **Partage avec le médecin** : e-mail avec un PDF qui ne contient que ce que vous avez choisi
 - **Profils enfants** gérés par les parents
-- **En option** : glycémie à jeun, tour de taille, température
+- **Prévention** : dentiste, dépistages, bilans, avec un rythme ajustable selon votre praticien
+- **Carnet de vaccination** comparé au calendrier 2026
+- **Praticiens** : coordonnées, appel et envoi en un geste
+- **Double authentification** et codes de secours
+- **Administration** des comptes et statistiques, sans accès aux données de santé
 
 > Constance aide à suivre des mesures. Elle ne pose pas de diagnostic et ne remplace pas un médecin. En cas d'urgence, appelez le 15 ou le 112.
 
@@ -23,7 +29,7 @@ Récupérez le code, puis placez-vous dans son dossier et créez votre configura
 cp .env.example .env && chmod 600 .env
 ```
 
-Remplissez `.env`. Pour le mot de passe de la base :
+Remplissez `.env`. Pour `POSTGRES_PASSWORD`, puis pour `APP_SECRET` (deux valeurs différentes) :
 
 ```bash
 openssl rand -hex 32
@@ -37,7 +43,38 @@ docker compose up -d --build
 
 La base se crée et se met à jour toute seule au démarrage. L'application écoute sur `127.0.0.1:3000` ; `BIND` et `PORT` changent cette adresse.
 
-### Reverse proxy
+### Créer le premier administrateur
+
+```bash
+docker compose exec app node server/src/cli.js create-admin admin@exemple.fr
+```
+
+La commande affiche un lien, valable 24 heures, pour choisir le mot de passe. À la première connexion, l'application demande d'activer la double authentification : elle est obligatoire pour les administrateurs.
+
+Un compte administrateur n'a pas de carnet de santé. Pour suivre vos propres mesures, créez-vous un compte utilisateur avec une autre adresse.
+
+Ensuite, tout se fait dans « Comptes » : créer un compte (la personne reçoit une invitation par e-mail), envoyer un lien de mot de passe, réinitialiser la double authentification, suspendre, supprimer. Les inscriptions libres sont fermées tant que `SIGNUP_OPEN` ne vaut pas `true`.
+
+Un administrateur qui a perdu son téléphone et ses codes de secours :
+
+```bash
+docker compose exec app node server/src/cli.js reset-mfa admin@exemple.fr
+```
+
+### Pangolin
+
+Créez une ressource publique HTTP pour votre domaine, puis :
+
+1. **Désactivez l'authentification de Pangolin sur cette ressource.** Elle est active par défaut et bloquerait l'application Android et les liens reçus par e-mail. Constance gère ses propres comptes.
+2. Donnez comme cible le port de Constance :
+   - connecteur sur la même machine, en réseau `host` : `127.0.0.1`, port `3000` ;
+   - connecteur dans un conteneur du même réseau Docker que `app` (`constance_front`) : `app`, port `3000` ;
+   - connecteur sur une autre machine : mettez l'IP locale du serveur dans `BIND`, et utilisez-la comme cible.
+3. Vérifiez dans « Comptes » que l'IP de votre dernière connexion est bien la vôtre. Si c'est une adresse privée (`172.…`, `10.…`), l'adresse d'origine n'est pas transmise dans `X-Forwarded-For` : les limites de tentatives seraient alors partagées entre tous les visiteurs.
+
+En option, les règles de la ressource peuvent refuser `/api/admin/*` hors de votre réseau.
+
+### Autre reverse proxy
 
 Transmettez tout le domaine vers ce port, avec les en-têtes `X-Forwarded-For` et `X-Forwarded-Proto`. Exemple pour Caddy :
 

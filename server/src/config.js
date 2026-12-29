@@ -1,6 +1,8 @@
 const env = process.env;
 const need = (k) => { if (!env[k]) throw new Error(`Variable d'environnement manquante : ${k} (voir .env.example)`); return env[k]; };
 
+const secret = (k) => { const v = need(k); if (v.length < 32) throw new Error(`${k} doit contenir au moins 32 caractères. Générez-le avec : openssl rand -hex 32`); return v; };
+
 export function loadConfig() {
   const publicUrl = new URL(need('PUBLIC_URL'));
   return {
@@ -10,7 +12,9 @@ export function loadConfig() {
     publicUrl: publicUrl.origin,
     secureCookie: publicUrl.protocol === 'https:',
     trustProxy: env.TRUST_PROXY || 'loopback, linklocal, uniquelocal',
-    signupOpen: env.SIGNUP_OPEN !== 'false',
+    appSecret: secret('APP_SECRET'),
+    // Fermé par défaut : les comptes se créent dans l'administration.
+    signupOpen: env.SIGNUP_OPEN === 'true',
     dailyShares: Number(env.DAILY_SHARES || 10),
     operator: { name: env.OPERATOR_NAME || '', contact: env.OPERATOR_CONTACT || '', hosting: env.OPERATOR_HOSTING || '' },
     mail: {

@@ -8,4 +8,4 @@ for (let i = 30; i >= 1; i--) {
 }
 for (let i = 8; i >= 0; i--) measurements.push({ kind: 'poids', value: +(72 + i * 0.3).toFixed(1), measuredAt: t(i * 10) });
 const day = (d) => t(d).slice(0, 10);
-writeFileSync(process.argv[2], await buildPdf({ profile: { name: 'Camille Moreau', sex: 'F', birthDate: '1983-01-14', heightCm: 168, extraMetrics: [] }, measurements, heights: [], kinds: ['ta', 'poids', 'fc'], from: day(92), to: day(0), tz: 'Europe/Paris' }));
+writeFileSync(process.argv[2], await buildPdf({ profile: { name: 'Camille Moreau', sex: 'F', birthDate: '1983-01-14', heightCm: 168, bpTarget: null }, measurements, heights: [], kinds: ['ta', 'poids', 'fc'], from: day(92), to: day(0), tz: 'Europe/Paris' }));

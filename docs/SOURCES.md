@@ -1,6 +1,6 @@
 # Sources des repères de santé
 
-Tous les seuils et conseils viennent d’organismes français ou de l’OMS. Ils sont codés dans `shared/metrics.js` et `shared/reminders.js`, et chaque écran affiche sa source.
+Tous les seuils et conseils viennent d’organismes français ou de l’OMS. Ils sont codés dans `shared/metrics.js`, `shared/reminders.js`, `shared/prevention.js` et `shared/vaccines.js`, et chaque écran affiche sa source.
 
 « Lu » signifie que le passage a été vérifié dans le document original, en décembre 2026. « Extrait » signifie que seul un extrait donné par un moteur de recherche a été vu. Les pages ameli.fr refusent la lecture automatique : aucune n’a pu être relue directement.
 
@@ -19,15 +19,26 @@ Tous les seuils et conseils viennent d’organismes français ou de l’OMS. Ils
 | IMC adulte : 18,5, 25 et 30 | [OMS](https://www.who.int/fr/news-room/fact-sheets/detail/obesity-and-overweight), [HAS](https://www.has-sante.fr/jcms/c_964938/fr/surpoids-et-obesite-de-l-adulte-prise-en-charge-medicale-de-premier-recours) | Lu. Mesure au moins une fois par an. |
 | Tour de taille : à partir de 80 cm (femme), 94 cm (homme) | [HAS](https://www.has-sante.fr/jcms/c_964938/fr/surpoids-et-obesite-de-l-adulte-prise-en-charge-medicale-de-premier-recours), [HAS](https://www.has-sante.fr/upload/docs/application/pdf/2023-02/guide._parcours_surpoids-obesite_de_ladulte.pdf) | Lu. Le guide HAS de 2023 cite aussi 88 et 102 cm comme objectifs de suivi ; l’app ne les utilise pas. |
 | IMC et taille de 5 à 19 ans | [OMS](https://www.who.int/tools/growth-reference-data-for-5to19-years), [OMS](https://www.who.int/fr/news-room/fact-sheets/detail/obesity-and-overweight) | Seuils lus : surpoids au-dessus de +1 écart-type, obésité au-dessus de +2, maigreur en dessous de −2. L’app ne qualifie pas la maigreur. Les courbes du carnet de santé français peuvent donner un classement différent. |
-| Glycémie à jeun : 1,10 et 1,26 g/L | [HAS](https://www.has-sante.fr/upload/docs/application/pdf/2026-01/dir3/note_cadrage_depistage_diabete_type_2_vf.pdf), [Assurance Maladie](https://www.ameli.fr/assure/sante/themes/diabete-adulte/diabete-symptomes-evolution/diagnostic-diabete) | Lu pour la HAS. Le conseil en cas de valeur basse n’est pas traité. |
-| Fièvre au-dessus de 38 °C | [HAS](https://www.has-sante.fr/upload/docs/application/pdf/2016-10/fiche_memo_-_prise_en_charge_de_la_fievre_chez_lenfant.pdf), [Assurance Maladie](https://www.ameli.fr/assure/sante/bons-gestes/soins/prendre-temperature) | Lu, dans un document consacré à l’enfant. |
+| Glycémie à jeun : 1,10 et 1,26 g/L | [HAS](https://www.has-sante.fr/upload/docs/application/pdf/2026-01/dir3/note_cadrage_depistage_diabete_type_2_vf.pdf), [Assurance Maladie](https://www.ameli.fr/assure/sante/themes/diabete-adulte/diabete-symptomes-evolution/diagnostic-diabete) | Lu pour la HAS. |
+| Fièvre au-dessus de 38 °C ; avant 3 mois, avis immédiat | [HAS](https://www.has-sante.fr/upload/docs/application/pdf/2016-10/fiche_memo_-_prise_en_charge_de_la_fievre_chez_lenfant.pdf), [Assurance Maladie](https://www.ameli.fr/assure/sante/bons-gestes/soins/prendre-temperature) | Lu, dans un document consacré à l’enfant. |
+| **Alerte « 15 »** : systolique ≥ 220 ou ≤ 70, pouls ≥ 130 ou ≤ 40, SpO₂ ≤ 90 %, température ≤ 35,2 °C | [Société française de médecine d’urgence](https://www.sfmu.org/upload/referentielsSFMU/FRENCH_A4_v181003.pdf), [Société française de médecine d’urgence](https://www.sfmu.org/upload/referentielsSFMU/IOA_r%C3%A9f%C3%A9rentiel_SFMU2020.pdf), [OMS Afrique](https://www.afro.who.int/sites/default/files/Covid-19/Techinical%20documents/GUIDELINES%20FOR%20THE%20USE%20OF%20PULSE%20OXIMETRY%20IN%20MONITORING%20COVID-19%20PATIENTS%20IN%20HBIC-%20French.pdf) | Lu. Ce sont des seuils de tri à l’arrivée aux urgences, niveaux 1 et 2. **Les utiliser à domicile pour conseiller d’appeler le 15 est notre choix.** |
+| **Alerte « médecin »** : tension ≥ 180/110, systolique ≤ 90, température ≥ 40 °C | [Société française de médecine d’urgence](https://www.sfmu.org/upload/referentielsSFMU/FRENCH_A4_v181003.pdf), [HAS et SFHTA](https://www.has-sante.fr/jcms/c_2059286/fr/prise-en-charge-de-l-hypertension-arterielle-de-l-adulte) | Seuils lus. La grille de tri classe la systolique ≤ 90 et la température ≥ 40 °C en niveau 2 : l’app conseille d’abord le médecin, et le 15 en cas de signe associé, car ces valeurs isolées peuvent être habituelles ou transitoires. **À valider par un médecin.** |
+| Pouls de l’enfant : alerte à partir de 160 (180 avant 1 an) | [Société française de médecine d’urgence](https://www.sfmu.org/upload/referentielsSFMU/FRENCH_A4_v181003.pdf) | Lu. Aucun seuil bas n’est donné par l’app. |
+| Hypoglycémie sous 0,70 g/L : 15 g de sucre, nouvelle mesure après 15 minutes | [Assurance Maladie](https://www.ameli.fr/assure/sante/themes/diabete-adulte/diabete-symptomes-evolution/acido-cetose-hypoglycemie-hyperglycemie), [Fédération française des diabétiques](https://www.federationdesdiabetiques.org/information/glycemie) | Extrait. |
+| Glycémie à partir de 2,50 g/L : corps cétoniques, appel du médecin | [Fédération française des diabétiques](https://www.federationdesdiabetiques.org/information/glycemie), [Assurance Maladie](https://www.ameli.fr/assure/sante/themes/diabete-adulte/diabete-symptomes-evolution/acido-cetose-hypoglycemie-hyperglycemie) | Extrait. |
+| Dentiste une fois par an ; M’T dents de 3 à 24 ans | [Assurance Maladie](https://www.ameli.fr/assure/sante/themes/maladie-gencives/prevention), [Service Public](https://www.service-public.gouv.fr/particuliers/vosdroits/F243) | Extrait pour l’Assurance Maladie, lu pour Service Public. Le rythme de 6 mois est un exemple d’ajustement par le praticien. |
+| Dépistages : sein, col de l’utérus, colorectal | [Institut national du cancer](https://www.cancer.fr/toute-l-information-sur-les-cancers/se-faire-depister/detecter-tot-pour-mieux-soigner) | Lu. |
+| Examens obligatoires de l’enfant | [Service Public](https://www.service-public.gouv.fr/particuliers/vosdroits/F967) | Lu. |
+| Contrôle de la vue à partir de 50 ans | [Assurance Maladie](https://www.ameli.fr/assure/sante/themes/glaucome/symptomes-diagnostic) | Extrait. |
+| Mon bilan prévention | [Ministère de la Santé](https://sante.gouv.fr/mon-bilan-prevention-en-quoi-ca-consiste) | Extrait. |
+| Calendrier vaccinal 2026 | [Santé publique France](https://professionnels.vaccination-info-service.fr/Ressources), [Service Public](https://www.service-public.gouv.fr/particuliers/vosdroits/F724) | Lu sur l’affiche de Santé publique France, population générale. **À mettre à jour chaque année** dans `shared/vaccines.js`. |
 
 ## Ce que l’app ne dit pas, volontairement
 
 - **Grossesse** : les repères de tension ne s’appliquent pas, l’app renvoie vers un professionnel.
-- **Moins de 18 ans** : ni la tension ni le pouls ne sont interprétés.
+- **Moins de 18 ans** : la tension n’est pas interprétée ; le pouls ne l’est qu’à un niveau très rapide.
+- **Vaccins** : l’app ne dit jamais qu’une personne est « à jour ». Elle signale ce qui n’est pas noté et renvoie vers un professionnel.
 - **Moins de 5 ans** : l’IMC n’est pas interprété.
-- **Tension basse et hypoglycémie** : aucun message, faute de source retenue.
 - **Conditions de pesée** : aucun conseil, faute de source retenue.
 - **Rythme quotidien ou hebdomadaire des rappels** : réglage de confort, sauf la règle des 3.
 

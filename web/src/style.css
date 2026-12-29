@@ -78,3 +78,7 @@ dialog{border:0;border-radius:16px;padding:24px;max-width:min(460px,92vw);backgr
 form[role=search]{align-items:end;margin-bottom:18px}
 @media(max-width:560px){.li:has(>.row){grid-template-columns:minmax(0,1fr)}}
 @media(max-width:860px){.two.wide-l{grid-template-columns:minmax(0,1fr)}}
+
+/* Accès au compte : barre latérale sur grand écran, bouton en haut sur téléphone */
+.m-only{display:none}.log1{padding:12px 0}
+@media(max-width:860px){.m-only{display:inline-flex;align-items:center}.d-only{display:none}.top select{flex:1;min-width:0}.top .btn{min-height:44px;font-weight:400}}

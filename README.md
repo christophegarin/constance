@@ -14,7 +14,7 @@ Carnet de suivi des constantes de santé, sur le web et sur Android : tension, p
 - **Prévention** : dentiste, dépistages, bilans, avec un rythme ajustable selon votre praticien
 - **Carnet de vaccination** comparé au calendrier 2026
 - **Praticiens** : coordonnées, appel et envoi en un geste
-- **Double authentification** et codes de secours
+- **Espace utilisateur** : mot de passe, dernières connexions, double authentification et codes de secours
 - **Administration** des comptes et statistiques, sans accès aux données de santé
 
 > Constance aide à suivre des mesures. Elle ne pose pas de diagnostic et ne remplace pas un médecin. En cas d'urgence, appelez le 15 ou le 112.

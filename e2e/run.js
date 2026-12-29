@@ -99,12 +99,15 @@ try {
   const key = (await text('.panel code')).replace(/\s/g, ''), secret = Buffer.from([...key].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('').match(/.{8}/g).map((x) => parseInt(x, 2)));
   await page.fill('#mc', totp(secret, stepAt() - 1)); await page.click('form[data-s=mfaon] .go'); await page.waitForSelector('.codes'); await shot('codes'); await page.click('text=J’ai noté mes codes');
   await page.click('[data-a=logout]'); await page.fill('#mail', 'camille@exemple.fr'); await page.fill('#pw', PW); await page.click('form .go'); await page.fill('#otp', totp(secret, stepAt() + 1)); await shot('code'); await page.click('form .go'); await page.waitForSelector('text=/Bonjour Camille|Carnet de/');
-  await nav('compte'); await shot('compte'); await nav('sources'); await nav('confidentialite'); await shot('confidentialite');
+  await nav('compte'); await page.waitForSelector('#logins >> text=Réussie'); await page.waitForSelector('#logins >> text=Échec'); await shot('compte');
+  await page.click('text=Déconnecter mes autres appareils'); await page.click('dialog .go, dialog button[value=yes]'); await page.waitForSelector('text=/appareils? (dé)?connecté/');
+  const PW2 = `${PW} deux`; await page.fill('#o1', PW); await page.fill('#o2', PW2); await page.click('form[data-s=newpw] button:not([type=button])'); await page.waitForSelector('text=Mot de passe changé'); await nav('sources'); await nav('confidentialite'); await shot('confidentialite');
 
   // Téléphone : aucun débordement horizontal
   await page.setViewportSize({ width: 360, height: 740 });
+  await nav('accueil'); await page.click('.top >> text=Mon compte'); await page.waitForSelector('#logins >> text=Réussie');
   for (const v of ['accueil', 'mesurer', 'suivi', 'rappels', 'partager', 'famille', 'prevention', 'vaccins', 'praticiens', 'sources', 'compte']) { await nav(v); await page.waitForTimeout(120); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 360, `débordement : ${v}`); await shot(`m-${v}`); }
-  await nav('compte'); await page.click('text=Supprimer mon compte'); await page.fill('#dpw', PW); await page.click('dialog .danger'); await page.waitForSelector('text=Compte supprimé');
+  await nav('compte'); await page.click('text=Supprimer mon compte'); await page.fill('#dpw', PW2); await page.click('dialog .danger'); await page.waitForSelector('text=Compte supprimé');
   assert.equal((await pool.query('SELECT count(*)::int n FROM measurements')).rows[0].n, 0);
 
   // Administration : premier compte par la ligne de commande, puis création d'un utilisateur

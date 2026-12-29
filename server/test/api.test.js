@@ -118,6 +118,15 @@ test('sécurité : origine, mot de passe, app Android, suppression', async () =>
   assert.equal((await call('POST', '/api/me/delete', { password: PW }, s2)).status, 200);
   assert.equal((await pool.query('SELECT 1 FROM profiles WHERE id = $1', [p])).rowCount, 0);
 });
+test('espace utilisateur : ses connexions seulement, autres appareils déconnectés', async () => {
+  const { s } = await account('log@x.fr'), b = await account('log2@x.fr'), body = { email: 'log@x.fr', password: PW };
+  await call('POST', '/api/auth/login', { ...body, password: 'faux', client: 'web' });
+  const t = (await call('POST', '/api/auth/login', { ...body, client: 'app' })).json.token; await new Promise((r) => setTimeout(r, 100));
+  const L = (await call('GET', '/api/me/logins', undefined, s)).json; assert.deepEqual(L.map((x) => [x.client, x.ok]), [['app', true], ['web', false], ['web', true]]); assert.deepEqual(Object.keys(L[0]).sort(), ['at', 'client', 'ip', 'ok']);
+  assert.equal((await call('GET', '/api/me/logins', undefined, b.s)).json.length, 1); assert.equal((await call('GET', '/api/me/logins')).status, 401);
+  assert.equal((await call('POST', '/api/me/logout-others', undefined, s)).json.closed, 1);
+  assert.equal((await call('GET', '/api/me', undefined, undefined, { authorization: `Bearer ${t}` })).status, 401); assert.equal((await call('GET', '/api/me', undefined, s)).status, 200); assert.equal((await call('GET', '/api/me', undefined, b.s)).status, 200);
+});
 test('limitation des tentatives de connexion', async () => {
   const hit = () => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'z@x.fr', password: 'x', client: 'web' }, headers: { 'x-forwarded-for': '9.9.9.9' } });
   const codes = []; for (let i = 0; i < 11; i++) codes.push((await hit()).statusCode);

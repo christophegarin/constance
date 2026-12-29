@@ -194,6 +194,10 @@ export async function buildApp({ config, pool, mailer, logger = true }) {
       reply.clearCookie('session', { path: '/' }); return { ok: true };
     });
 
+    /* Connexions du compte */
+    r.get('/api/me/logins', async (req) => q('SELECT at, ip, client, ok FROM logins WHERE user_id = $1 ORDER BY at DESC, id DESC LIMIT 30', [req.user.id]));
+    r.post('/api/me/logout-others', async (req) => ({ closed: (await pool.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [req.user.id, hashToken(tokenOf(req))])).rowCount }));
+
     /* Double authentification */
     const pwd = async (req) => { if (!(await verifyPassword(req.body.password, req.user.password_hash))) fail(400, 'Le mot de passe est incorrect.'); };
     r.post('/api/me/mfa/setup', { ...limit(20, '1 hour'), schema: { body: obj({ password: str(1, 200) }) } }, async (req) => {

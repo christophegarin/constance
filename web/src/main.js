@@ -15,7 +15,7 @@ import { admin } from './admin.js';
 const app = $('app'), DAY = 864e5, WAIT = 60e3;
 /** S : état de l'application. F : saisies en cours (jamais les mots de passe). */
 let S, F = {};
-const reset = () => { S = { view: S?.view ?? 'connexion', me: null, who: null, data: [], reminders: [], shares: [], kind: 'ta', chart: 'ta', days: 90, readings: [], waitUntil: 0, result: null, step: 1, series: false, share: null, care: {}, edit: null, target: false, ticket: null, mfa: null, admin: { stats: null, list: null, q: '', open: null, logins: null, log: null }, config: S?.config ?? { signupOpen: false, operator: {} } }; };
+const reset = () => { S = { view: S?.view ?? 'connexion', me: null, who: null, data: [], reminders: [], shares: [], kind: 'ta', chart: 'ta', days: 90, readings: [], waitUntil: 0, result: null, step: 1, series: false, share: null, care: {}, edit: null, target: false, ticket: null, mfa: null, logins: null, admin: { stats: null, list: null, q: '', open: null, logins: null, log: null }, config: S?.config ?? { signupOpen: false, operator: {} } }; };
 reset();
 
 const P = () => S.me.profiles.find((p) => p.id === S.who), adult = () => isAdult(P()), kinds = () => kindsFor(P());
@@ -58,7 +58,7 @@ const VIEWS = {
 <h2>Base légale</h2><p>Votre consentement, donné à l’inscription. Pour un enfant de moins de 15 ans, il est donné avec le titulaire de l’autorité parentale.</p>
 <h2>Envoi au médecin</h2><p>Le PDF part par e-mail, uniquement à votre demande, avec les seules constantes que vous cochez. Un e-mail n’est pas chiffré de bout en bout : vérifiez bien l’adresse.</p>
 <h2>Ce que voit l’administrateur</h2><p>Votre adresse e-mail, l’état de votre compte et vos connexions, plus des totaux anonymes pour tout le site. L’interface d’administration ne donne accès ni à votre profil, ni à vos mesures. Comme pour tout service en ligne, la personne qui gère le serveur a techniquement accès à la base de données.</p>
-<h2>Vos droits</h2><p>Depuis « Mon compte », vous pouvez télécharger toutes vos données ou supprimer votre compte. La suppression est immédiate dans l’application. Vous pouvez aussi saisir la CNIL.</p><button data-a="home">Retour</button></div>`; },
+<h2>Vos droits</h2><p>Depuis « Mon compte », vous pouvez voir vos connexions, télécharger toutes vos données ou supprimer votre compte. La suppression est immédiate dans l’application. Vous pouvez aussi saisir la CNIL.</p><button data-a="home">Retour</button></div>`; },
 
   accueil() {
     const p = P(), r = reminder('ta').schedule, s = adult() ? bpSeries(p.bpSeriesStart, S.data, localDay) : null, elapsed = p.bpSeriesStart ? Math.round((Date.parse(isoDay()) - Date.parse(p.bpSeriesStart)) / DAY) : 9;
@@ -112,11 +112,23 @@ ${adult() && last('ta') ? `<section><h2>Tension sur 3 mois</h2>${chart('ta', p, 
 
   sources: () => `<h1 tabindex="-1">Sources</h1><p>Constance n’affiche que des repères d’autorités françaises et de l’OMS. L’application aide à suivre et à partager vos mesures : elle ne pose pas de diagnostic et ne remplace pas un médecin. Les repères de tension ne s’appliquent pas pendant la grossesse.</p><section>${Object.values(SOURCES).map(([o, t, u]) => `<div class="li"><div><h3><a href="${u}" target="_blank" rel="noopener">${t}</a></h3><small>${o}</small></div></div>`).join('')}</section>`,
 
-  compte: () => { const p = S.me.profiles[0]; if (isAdmin()) return `<h1 tabindex="-1">Mon compte</h1><p class="mut">${esc(S.me.email)}, administrateur</p>${S.me.mfa ? '' : '<div class="adv warn"><p>Activez la double authentification pour ouvrir l’administration.</p></div>'}<div class="two">${mfaPanel()}${pwForm()}</div>`; return `<h1 tabindex="-1">Mon compte</h1><p class="mut">${esc(S.me.email)}</p><div class="two"><form data-s="self"><h2>Mon profil</h2><label for="pn">Prénom et nom<input id="pn" value="${esc(p.name)}" maxlength="80" required></label><div class="g2">${sexSelect('ps', p.sex)}<label for="pc">Taille (cm)<input id="pc" value="${String(p.heightCm).replace('.', ',')}" inputmode="decimal" required></label></div><label for="pb">Date de naissance<input id="pb" type="date" value="${p.birthDate}" max="${isoDay()}" required></label>${err}<button class="go">Enregistrer</button></form><div>${mfaPanel()}<section>${pwForm()}</section><section><h2>Mes données</h2><p>Téléchargez tout le contenu de votre compte, enfants compris.</p><div class="row"><button data-a="dump">Télécharger mes données</button><button class="danger" data-a="kill">Supprimer mon compte</button></div></section><p class="gap"><a href="#confidentialite">Confidentialité</a></p></div></div>`; },
+  compte: () => {
+    const p = S.me.profiles[0], a = isAdmin();
+    return `<div class="row sp"><div><h1 tabindex="-1">Mon compte</h1><p class="mut brk">${esc(S.me.email)}${a ? ', administrateur' : ''}</p></div><button data-a="logout" class="m-only">Quitter</button></div>${a && !S.me.mfa ? '<div class="adv warn"><p>Activez la double authentification pour ouvrir l’administration.</p></div>' : ''}
+<div class="two"><div>${mfaPanel()}<section>${pwForm()}</section></div><div><h2>Dernières connexions</h2><div id="logins">${loginList()}</div></div></div>
+${a ? '' : `<section class="two"><form data-s="self"><h2>Mon profil</h2><label for="pn">Prénom et nom<input id="pn" value="${esc(p.name)}" maxlength="80" required></label><div class="g2">${sexSelect('ps', p.sex)}<label for="pc">Taille (cm)<input id="pc" value="${String(p.heightCm).replace('.', ',')}" inputmode="decimal" required></label></div><label for="pb">Date de naissance<input id="pb" type="date" value="${p.birthDate}" max="${isoDay()}" required></label>${err}<button class="go">Enregistrer</button></form><div><h2>Mes données</h2><p>Téléchargez tout le contenu de votre compte, enfants compris.</p><div class="row"><button data-a="dump">Télécharger mes données</button><button class="danger" data-a="kill">Supprimer mon compte</button></div><p class="gap"><a href="#confidentialite">Confidentialité</a></p></div></section>`}`;
+  },
 };
 
 /* ---------- Double authentification ---------- */
 const pwForm = () => `<form data-s="newpw"><h2>Changer de mot de passe</h2>${pw('o1', 'Mot de passe actuel', 'autocomplete="current-password"')}${pw('o2', 'Nouveau mot de passe', 'minlength="12" autocomplete="new-password"')}<button>Changer</button></form>`;
+/** Connexions du compte : les 5 dernières, le reste replié. */
+function loginList() {
+  const L = S.logins; if (!L) return '<p class="mut">Chargement…</p>';
+  const row = (l) => `<div class="li log1"><div>${dt(l.at, long)} à ${hm(l.at)}<br><small>${l.client === 'app' ? 'Application Android' : 'Site web'}, IP ${esc(l.ip)}</small></div><span class="tag ${l.ok ? 'ok' : 'warn'}">${l.ok ? 'Réussie' : 'Échec'}</span></div>`;
+  return `${L.slice(0, 5).map(row).join('') || '<p class="mut">Aucune connexion sur les 6 derniers mois.</p>'}${L.length > 5 ? `<details><summary>Voir les précédentes</summary>${L.slice(5).map(row).join('')}</details>` : ''}<p class="mut gap">Vous ne reconnaissez pas une connexion ? Changez votre mot de passe : vos autres appareils seront déconnectés.</p><button data-a="others">Déconnecter mes autres appareils</button>`;
+}
+const loadLogins = async () => { S.logins = await api('GET', '/me/logins'); if ($('logins')) $('logins').innerHTML = nbsp(loginList()); };
 const qr = (text) => { const c = qrcode(0, 'M'); c.addData(text); c.make(); return c.createSvgTag({ cellSize: 4, margin: 16, scalable: true }); };
 function mfaPanel() {
   const m = S.mfa;
@@ -131,7 +143,7 @@ const nbsp = (h) => h.replace(/ ([:?;!%»])(?=[\s<])/g, '\u00a0$1');
 function render(focus) {
   const active = document.activeElement?.id, open = $('tab')?.open; resetCharts(); clearInterval(ticker);
   const html = nbsp(VIEWS[S.view]());
-  app.innerHTML = PUBLIC.includes(S.view) ? html : `<div class="app"><nav aria-label="Navigation principale"><b>Constance</b>${navOf().map(([k, l, d]) => `<a class="${d ? 'd' : ''}" href="#${k}" ${k === S.view ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>${l}</a>`).join('')}</nav><main><div class="top">${!isAdmin() && S.me.profiles.length > 1 ? `<select id="who" data-c="who" aria-label="Carnet affiché">${S.me.profiles.map((p) => `<option value="${p.id}" ${p.id === S.who ? 'selected' : ''}>${esc(p.name)}, ${ageAt(p.birthDate)} ans</option>`).join('')}</select>` : ''}<button data-a="logout" class="nw">Quitter</button></div>${html}${isAdmin() ? '' : `<div class="more">${NAV.filter((n) => n[2]).map(([k, l]) => `<a href="#${k}">${l}</a>`).join('')}</div>`}</main></div>`;
+  app.innerHTML = PUBLIC.includes(S.view) ? html : `<div class="app"><nav aria-label="Navigation principale"><b>Constance</b>${navOf().map(([k, l, d]) => `<a class="${d ? 'd' : ''}" href="#${k}" ${k === S.view ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>${l}</a>`).join('')}</nav><main><div class="top">${!isAdmin() && S.me.profiles.length > 1 ? `<select id="who" data-c="who" aria-label="Carnet affiché">${S.me.profiles.map((p) => `<option value="${p.id}" ${p.id === S.who ? 'selected' : ''}>${esc(p.name)}, ${ageAt(p.birthDate)} ans</option>`).join('')}</select>` : ''}<a href="#compte" class="btn nw m-only" ${S.view === 'compte' ? 'aria-current="page"' : ''}>Mon compte</a><button data-a="logout" class="nw d-only">Quitter</button></div>${html}${isAdmin() ? '' : `<div class="more">${NAV.filter((n) => n[2]).map(([k, l]) => `<a href="#${k}">${l}</a>`).join('')}</div>`}</main></div>`;
   observeCharts(app);
   if (open && $('tab')) $('tab').open = true;
   if (focus) { scrollTo(0, 0); app.querySelector('h1')?.focus({ preventScroll: true }); } else if (active) $(active)?.focus({ preventScroll: true });
@@ -205,6 +217,7 @@ const ACT = {
   notarget: () => { S.target = false; render(); },
   cleartarget: async () => { putProfile(await api('PATCH', `/profiles/${S.who}`, { bpTarget: null })); render(); toast('Repère de 135/85 rétabli'); },
   mfaset: async () => { const v = await confirmBox('Activer la double authentification', 'Confirmez votre mot de passe pour commencer.', 'Continuer', { password: 1 }); if (v === null) return; S.mfa = await api('POST', '/me/mfa/setup', { password: v }); render(); $('mc').focus(); },
+  others: async () => { if ((await confirmBox('Déconnecter vos autres appareils ?', 'Vous resterez connecté ici. Il faudra se reconnecter partout ailleurs.', 'Déconnecter')) === null) return; const { closed: n } = await api('POST', '/me/logout-others'); toast(n ? `${n} appareil${n > 1 ? 's' : ''} déconnecté${n > 1 ? 's' : ''}` : 'Aucun autre appareil connecté'); },
   mfano: () => { S.mfa = null; render(); }, mfaok: () => { S.mfa = null; render(); toast('Double authentification activée'); },
   codes: () => saveFile(new Blob([`Codes de secours Constance, ${S.me.email}\n\n${S.mfa.codes.join('\n')}\n`], { type: 'text/plain' }), 'constance-codes-de-secours.txt'),
   mfaoff: async () => { const v = await confirmBox('Désactiver la double authentification ?', 'Seul votre mot de passe protégera votre compte.', 'Désactiver', { danger: 1, password: 1, code: 1 }); if (v === null) return; await api('POST', '/me/mfa/disable', { password: v[0], code: v[1] }); S.me.mfa = false; render(); toast('Double authentification désactivée'); },
@@ -312,7 +325,7 @@ function route() {
   }
   if (S.view !== h) { S.edit = null; S.target = false; S.mfa = null; }
   if (h !== 'inscription') S.step = 1; if (h !== 'mesurer') S.result = null; if (h !== 'accueil') S.series = false;
-  S.view = h; render(true); if (isAdmin()) ADM.load(h).catch(report);
+  S.view = h; render(true); if (isAdmin()) ADM.load(h).catch(report); if (S.me && h === 'compte') loadLogins().catch(report);
 }
 addEventListener('hashchange', route);
 const refresh = () => { if (S.me && !isAdmin() && S.me.profiles.length && !S.edit && !S.target && !S.mfa && !document.querySelector('dialog[open]') && !['mesurer', 'partager'].includes(S.view)) boot().then(() => render()).catch(report); };

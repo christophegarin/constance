@@ -7,7 +7,7 @@ Carnet de suivi des constantes de santé, sur le web et sur Android : tension, p
 - **Objectif de tension personnel**, quand votre médecin en a fixé un ; sinon 135/85
 - **Alertes** si une valeur est extrême : fenêtre à l'écran et notification Android, avec le bon numéro, 15 ou médecin traitant
 - **Graphiques** comparés aux repères
-- **Rappels** par notification Android, qui fonctionnent hors ligne : série de tension et tour de taille chaque année, poids chaque mois par défaut, le tout réglable
+- **Rappels** par notification Android, qui fonctionnent hors ligne : série de tension tous les 3 mois, poids chaque mois et tour de taille chaque année par défaut, le tout réglable
 - **Export** PDF et CSV
 - **Partage avec le médecin** : e-mail avec un PDF qui ne contient que ce que vous avez choisi
 - **Profils enfants** gérés par les parents

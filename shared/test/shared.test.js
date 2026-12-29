@@ -70,11 +70,11 @@ test('séries de tension périodiques', () => {
 });
 test('rappels actifs par défaut', () => {
   const p = { birthDate: '1980-01-01', bpSeriesStart: null }, get = (l, k) => l.find((r) => r.kind === k), d = withDefaults(p, '2026-01-01', []);
-  assert.deepEqual(d.map((r) => [r.kind, r.enabled, r.schedule.freq, r.schedule.start]), [['ta', true, 'yearly', '2026-01-08'], ['poids', true, 'monthly', '2026-01-01'], ['tt', true, 'yearly', '2026-01-15']]);
+  assert.deepEqual(d.map((r) => [r.kind, r.enabled, r.schedule.freq, r.schedule.start]), [['ta', true, 'every3months', '2026-01-08'], ['poids', true, 'monthly', '2026-01-01'], ['tt', true, 'yearly', '2026-01-15']]);
   const off = { kind: 'poids', enabled: false, schedule: { freq: 'weekly', time: '08:00', start: '2026-01-01' } };
   assert.deepEqual(withDefaults(p, '2026-01-01', [off]).filter((r) => r.kind === 'poids'), [off]); // un choix enregistré gagne
   const old = withDefaults({ ...p, bpSeriesStart: '2026-03-01' }, '2026-01-01', [{ kind: 'ta', enabled: true, schedule: { morning: '06:00', evening: '20:00' } }]);
-  assert.deepEqual(get(old, 'ta').schedule, { freq: 'yearly', morning: '06:00', evening: '20:00', start: '2026-03-01' });
+  assert.deepEqual(get(old, 'ta').schedule, { freq: 'every3months', morning: '06:00', evening: '20:00', start: '2026-03-01' });
   assert.deepEqual(withDefaults({ birthDate: `${new Date().getFullYear() - 8}-01-01`, bpSeriesStart: null }, '2026-01-01', []), []);
 });
 test('toutes les sources citées existent', async () => {

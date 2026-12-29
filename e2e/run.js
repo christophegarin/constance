@@ -75,7 +75,7 @@ try {
   for (const f of ['PDF', 'CSV']) { const [d] = await Promise.all([page.waitForEvent('download'), page.click(`text=Télécharger le ${f}`)]); const b = readFileSync(await d.path()); assert.ok(f === 'PDF' ? b.subarray(0, 4).toString() === '%PDF' : b.toString().includes('139;88;mmHg')); }
 
   // Rappels, constantes en plus, enfant
-  await nav('rappels'); for (const [k, f] of [['ta', 'yearly'], ['poids', 'monthly'], ['tt', 'yearly']]) { assert.ok(await page.isChecked(`#on-${k}`), k); assert.equal(await page.inputValue(`#f-${k}`), f); }
+  await nav('rappels'); for (const [k, f] of [['ta', 'every3months'], ['poids', 'monthly'], ['tt', 'yearly']]) { assert.ok(await page.isChecked(`#on-${k}`), k); assert.equal(await page.inputValue(`#f-${k}`), f); }
   await page.selectOption('#f-ta', 'every6months'); await page.click('form[data-k=ta] button'); await page.waitForSelector('text=Rappel enregistré'); await page.reload(); await page.waitForSelector('#f-ta'); assert.equal(await page.inputValue('#f-ta'), 'every6months');
   await page.check('#on-poids'); await page.selectOption('#f-poids', 'weekly'); await page.click('form[data-k=poids] button'); await page.waitForSelector('text=Rappel enregistré'); await page.reload(); await page.waitForSelector('#on-poids'); assert.ok(await page.isChecked('#on-poids')); assert.equal(await page.inputValue('#f-poids'), 'weekly'); await shot('rappels');
   // Objectif personnel, repères, alertes, praticiens, prévention, vaccins

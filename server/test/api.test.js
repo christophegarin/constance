@@ -67,12 +67,12 @@ test('mesures : moyenne, pouls, validations', async () => {
 test('rappels par défaut, et choix conservés', async () => {
   const { s, p } = await account('rappel@x.fr'), get = async () => Object.fromEntries((await call('GET', '/api/reminders', undefined, s)).json.map((r) => [r.kind, r]));
   let r = await get();
-  assert.deepEqual(['ta', 'poids', 'tt'].map((k) => [r[k].enabled, r[k].schedule.freq]), [[true, 'yearly'], [true, 'monthly'], [true, 'yearly']]);
+  assert.deepEqual(['ta', 'poids', 'tt'].map((k) => [r[k].enabled, r[k].schedule.freq]), [[true, 'every3months'], [true, 'monthly'], [true, 'yearly']]);
   const put = (k, enabled, schedule) => call('PUT', `/api/profiles/${p}/reminders/${k}`, { enabled, schedule }, s);
   assert.equal((await put('poids', false, r.poids.schedule)).status, 200);
-  assert.equal((await put('ta', true, { ...r.ta.schedule, freq: 'every3months' })).status, 200);
+  assert.equal((await put('ta', true, { ...r.ta.schedule, freq: 'every6months' })).status, 200);
   assert.equal((await put('ta', true, { ...r.ta.schedule, freq: 'daily' })).status, 400);
-  r = await get(); assert.equal(r.poids.enabled, false); assert.equal(r.ta.schedule.freq, 'every3months');
+  r = await get(); assert.equal(r.poids.enabled, false); assert.equal(r.ta.schedule.freq, 'every6months');
 });
 test('cloisonnement entre comptes', async () => {
   const a = await account('a@x.fr'), b = await account('b@x.fr');

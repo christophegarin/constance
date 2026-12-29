@@ -1,0 +1,8 @@
+{
+  "appId": "app.constance.carnet",
+  "appName": "Constance",
+  "webDir": "dist",
+  "backgroundColor": "#2b2a7a",
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_constance", "iconColor": "#4543C9" } }
+}

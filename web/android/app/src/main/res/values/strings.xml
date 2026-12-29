@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Constance</string>
+    <string name="title_activity_main">Constance</string>
+    <string name="package_name">app.constance.carnet</string>
+    <string name="custom_url_scheme">app.constance.carnet</string>
+</resources>

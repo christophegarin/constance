@@ -1,0 +1,10 @@
+*
+!package.json
+!package-lock.json
+!shared
+!server
+!web
+**/node_modules
+**/dist
+**/test
+web/android

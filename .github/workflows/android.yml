@@ -1,0 +1,42 @@
+name: APK Android
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_URL: ${{ vars.API_URL }}
+      VERSION_CODE: ${{ github.run_number }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
+      - run: npm ci && npm run build && npx -w web cap sync android
+      - name: Construire
+        run: |
+          case "$GITHUB_REF" in refs/tags/v*) export VERSION_NAME="${GITHUB_REF_NAME#v}";; esac
+          cd web/android; mkdir -p "$RUNNER_TEMP/apk"
+          if [ -n "$KEYSTORE_B64" ]; then
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/constance.p12"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$ANDROID_KEYSTORE_FILE"
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/constance.apk"
+            rm -f "$ANDROID_KEYSTORE_FILE"
+          else
+            case "$GITHUB_REF" in refs/tags/*) echo "::error::Une version publiée doit être signée : ajoutez ANDROID_KEYSTORE_BASE64."; exit 1;; esac
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/apk/constance-test.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: constance-apk, path: "${{ runner.temp }}/apk/*.apk" }
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/apk/*.apk --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }

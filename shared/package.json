@@ -1,0 +1,3 @@
+{ "name": "@constance/shared", "version": "0.1.0", "private": true, "license": "AGPL-3.0-or-later", "type": "module",
+  "exports": { ".": "./index.js", "./metrics": "./metrics.js", "./who": "./who.js", "./reminders": "./reminders.js" },
+  "scripts": { "test": "node --test" } }

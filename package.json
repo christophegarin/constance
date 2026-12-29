@@ -1,0 +1,16 @@
+{
+  "name": "constance",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "Carnet de suivi des constantes de santé : tension, poids, pouls, oxygène.",
+  "type": "module",
+  "workspaces": ["shared", "server", "web"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "test": "npm test -w shared && npm test -w server"
+  }
+}

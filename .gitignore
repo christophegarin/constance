@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.p12
+*.apk
+*.aab
+*.log
+*.pdf
+backups/
+.DS_Store
+.idea/

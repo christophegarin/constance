@@ -1,0 +1,57 @@
+name: constance
+
+services:
+  app:
+    build: .
+    image: constance:latest
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    ports:
+      - "${BIND:-127.0.0.1}:${PORT:-3000}:3000"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL manque dans .env}
+      PGHOST: db
+      PGUSER: constance
+      PGDATABASE: constance
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manque dans .env}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST manque dans .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?MAIL_FROM manque dans .env}
+      OPERATOR_NAME: ${OPERATOR_NAME:-}
+      OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
+      OPERATOR_HOSTING: ${OPERATOR_HOSTING:-}
+      SIGNUP_OPEN: ${SIGNUP_OPEN:-true}
+      DAILY_SHARES: ${DAILY_SHARES:-10}
+    networks: [front, back]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: constance
+      POSTGRES_DB: constance
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db:/var/lib/postgresql/data
+    networks: [back]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U constance -d constance"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  front:
+  back:
+    internal: true # la base n'a aucun accès à Internet
+
+volumes:
+  db:

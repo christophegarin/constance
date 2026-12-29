@@ -40,7 +40,8 @@ Tous les seuils et conseils viennent d’organismes français ou de l’OMS. Ils
 - **Vaccins** : l’app ne dit jamais qu’une personne est « à jour ». Elle signale ce qui n’est pas noté et renvoie vers un professionnel.
 - **Moins de 5 ans** : l’IMC n’est pas interprété.
 - **Conditions de pesée** : aucun conseil, faute de source retenue.
-- **Rythme quotidien ou hebdomadaire des rappels** : réglage de confort, sauf la règle des 3.
+- **Rythme quotidien, hebdomadaire ou mensuel des rappels** : réglage de confort, sauf la règle des 3. Le rappel de poids mensuel est actif par défaut ; la HAS fixe un minimum d'une fois par an.
+- **Rythme des séries de tension** : les sources fixent le rythme des mesures et des consultations, pas celui des séries de 3 jours. Constance s'en inspire : une série par an par défaut (« une mesure annuelle » pour tous, [Assurance Maladie et SFHTA](https://www.sfhta.eu/wp-content/uploads/2025/06/Brochure-4-pages-version-web-imprimable_VF.pdf)) ; au choix chaque mois (contrôle mensuel jusqu'à l'objectif), tous les 3 ou 6 mois (consultation de suivi, avec analyse de mesures récentes à domicile), selon la [fiche mémo HAS et SFHTA](https://www.has-sante.fr/upload/docs/application/pdf/2016-10/fiche_memo_hta__mel.pdf). Lu.
 
 ## Courbes de croissance
 

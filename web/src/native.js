@@ -1,6 +1,6 @@
 /** Ce qui change entre le navigateur et l'app Android. */
 import { Capacitor } from '@capacitor/core';
-import { REMINDERS, PREVENTION, occurrences, seriesTimes, preventionAlarms, vaccineAlarms } from '@constance/shared';
+import { REMINDERS, PREVENTION, occurrences, seriesTimes, seriesStarts, preventionAlarms, vaccineAlarms } from '@constance/shared';
 
 export const isApp = Capacitor.isNativePlatform();
 
@@ -42,7 +42,7 @@ async function program(reminders, profiles, care) {
     if (r.kind === 'vaccins') { for (const [at, name] of vaccineAlarms(p.birthDate, care[p.id]?.vaccinations ?? [])) out.push({ title: R.notif, body: `${p.isSelf ? '' : `Pour ${p.name}. `}${name}. Parlez-en à un professionnel de santé.`, extra: { profile: p.id, kind: 'vaccins' }, at }); continue; }
     // Texte neutre : ni valeur de santé ni conclusion sur l'écran verrouillé.
     const base = { title: R.notif, body: p.isSelf ? R.body : `Pour ${p.name}. ${R.body}`, extra: { profile: p.id, kind: r.kind } };
-    if (r.kind === 'ta') { if (p.bpSeriesStart) for (const at of seriesTimes(p.bpSeriesStart, r.schedule)) out.push({ ...base, at }); continue; }
+    if (r.kind === 'ta') { for (const day of new Set([p.bpSeriesStart, ...seriesStarts(r.schedule)].filter(Boolean))) for (const at of seriesTimes(day, r.schedule)) out.push({ ...base, at }); continue; }
     if (r.schedule.freq === 'daily') { const [hour, minute] = r.schedule.time.split(':').map(Number); out.push({ ...base, on: { hour, minute } }); continue; }
     for (const at of occurrences(r.schedule, new Date(), 12)) out.push({ ...base, at });
   }

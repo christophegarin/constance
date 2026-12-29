@@ -75,7 +75,9 @@ try {
   for (const f of ['PDF', 'CSV']) { const [d] = await Promise.all([page.waitForEvent('download'), page.click(`text=Télécharger le ${f}`)]); const b = readFileSync(await d.path()); assert.ok(f === 'PDF' ? b.subarray(0, 4).toString() === '%PDF' : b.toString().includes('139;88;mmHg')); }
 
   // Rappels, constantes en plus, enfant
-  await nav('rappels'); await page.check('#on-poids'); await page.selectOption('#f-poids', 'weekly'); await page.click('form[data-k=poids] button'); await page.waitForSelector('text=Rappel enregistré'); await page.reload(); await page.waitForSelector('#on-poids'); assert.ok(await page.isChecked('#on-poids')); assert.equal(await page.inputValue('#f-poids'), 'weekly'); await shot('rappels');
+  await nav('rappels'); for (const [k, f] of [['ta', 'yearly'], ['poids', 'monthly'], ['tt', 'yearly']]) { assert.ok(await page.isChecked(`#on-${k}`), k); assert.equal(await page.inputValue(`#f-${k}`), f); }
+  await page.selectOption('#f-ta', 'every6months'); await page.click('form[data-k=ta] button'); await page.waitForSelector('text=Rappel enregistré'); await page.reload(); await page.waitForSelector('#f-ta'); assert.equal(await page.inputValue('#f-ta'), 'every6months');
+  await page.check('#on-poids'); await page.selectOption('#f-poids', 'weekly'); await page.click('form[data-k=poids] button'); await page.waitForSelector('text=Rappel enregistré'); await page.reload(); await page.waitForSelector('#on-poids'); assert.ok(await page.isChecked('#on-poids')); assert.equal(await page.inputValue('#f-poids'), 'weekly'); await shot('rappels');
   // Objectif personnel, repères, alertes, praticiens, prévention, vaccins
   await nav('suivi'); await page.click('text=Définir un objectif personnel'); await page.waitForSelector('dialog >> text=Seul un médecin'); await shot('objectif'); await page.click('dialog >> text=J’ai compris');
   await page.fill('#gs', '140'); await page.fill('#gd', '85'); await page.click('form[data-s=target] .go'); await page.waitForSelector('text=Objectif personnel'); await shot('suivi-objectif'); await page.click('text=Revenir à 135/85'); await page.waitForSelector('text=Repère :');

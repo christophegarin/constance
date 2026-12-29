@@ -4,7 +4,7 @@ import '@fontsource/atkinson-hyperlegible-next/latin-600.css';
 import '@fontsource/atkinson-hyperlegible-next/latin-700.css';
 import './style.css';
 import qrcode from 'qrcode-generator';
-import { METRICS, SOURCES, REMINDERS, FREQS, kindsFor, evaluate, format, isAdult, ageAt, bpSeries, URGENCE } from '@constance/shared';
+import { METRICS, SOURCES, REMINDERS, FREQS, SERIES_FREQS, seriesStarts, currentSeries, kindsFor, evaluate, format, isAdult, ageAt, bpSeries, URGENCE } from '@constance/shared';
 import { $, esc, dt, hm, long, isoDay, num, src, advice, LEVELS, lcd, posture } from './ui.js';
 import { chart, table, resetCharts, observeCharts } from './charts.js';
 import { api, getServer, setServer, setToken, store } from './api.js';
@@ -23,7 +23,7 @@ const heights = () => S.data.filter((m) => m.kind === 'taille'), last = (k) => S
 const ev = (m) => evaluate(m, P(), heights());
 const localDay = (t) => ({ day: isoDay(t), hour: new Date(t).getHours() });
 const isoAgo = (n) => isoDay(new Date(Date.now() - n * DAY)), localInput = (t = new Date()) => `${isoDay(t)}T${hm(t)}`;
-const reminder = (k) => S.reminders.find((r) => r.profileId === S.who && r.kind === k) ?? { enabled: false, schedule: { ...REMINDERS[k].def, ...(k === 'ta' ? {} : { start: isoDay() }) } };
+const reminder = (k) => S.reminders.find((r) => r.profileId === S.who && r.kind === k) ?? { enabled: false, schedule: { ...REMINDERS[k].def, start: isoDay() } };
 
 const inp = (id, label, o = '') => `<label for="${id}">${label}<input id="${id}" value="${esc(F[id])}" ${o}></label>`;
 const pw = (id, label, o = '') => `<label for="${id}">${label}<input id="${id}" type="password" required ${o}></label>`;
@@ -61,9 +61,9 @@ const VIEWS = {
 <h2>Vos droits</h2><p>Depuis « Mon compte », vous pouvez voir vos connexions, télécharger toutes vos données ou supprimer votre compte. La suppression est immédiate dans l’application. Vous pouvez aussi saisir la CNIL.</p><button data-a="home">Retour</button></div>`; },
 
   accueil() {
-    const p = P(), r = reminder('ta').schedule, s = adult() ? bpSeries(p.bpSeriesStart, S.data, localDay) : null, elapsed = p.bpSeriesStart ? Math.round((Date.parse(isoDay()) - Date.parse(p.bpSeriesStart)) / DAY) : 9;
+    const p = P(), rt = reminder('ta'), r = rt.schedule, first = adult() ? currentSeries(p.bpSeriesStart, rt) : null, s = bpSeries(first, S.data, localDay), elapsed = first ? Math.round((Date.parse(isoDay()) - Date.parse(first)) / DAY) : 9;
     const now = elapsed * 2 + (new Date().getHours() >= 14 ? 1 : 0), over = s && (s.count === 6 || elapsed > 2), shown = s && elapsed < 14;
-    const status = !shown ? '' : over ? `${s.count * 3} mesures faites sur 18. ${s.count === 6 ? 'Le relevé est prêt pour votre médecin.' : 'La série est incomplète : vous pouvez en relancer une.'}` : elapsed < 0 ? `La série commence le ${dt(p.bpSeriesStart + 'T12:00', { weekday: 'long', day: 'numeric', month: 'long' })}.` : `${s.count * 3} mesures faites sur 18. ${s.slots[now] ? 'C’est fait pour cette demi-journée.' : now % 2 ? 'À faire ce soir, avant le coucher.' : 'À faire ce matin, avant le petit-déjeuner et les médicaments.'}`;
+    const status = !shown ? '' : over ? `${s.count * 3} mesures faites sur 18. ${s.count === 6 ? 'Le relevé est prêt pour votre médecin.' : 'La série est incomplète : vous pouvez en relancer une.'}` : elapsed < 0 ? `La série commence le ${dt(first + 'T12:00', { weekday: 'long', day: 'numeric', month: 'long' })}.` : `${s.count * 3} mesures faites sur 18. ${s.slots[now] ? 'C’est fait pour cette demi-journée.' : now % 2 ? 'À faire ce soir, avant le coucher.' : 'À faire ce matin, avant le petit-déjeuner et les médicaments.'}`;
     const hero = !adult() ? '' : shown ? `<div class="hero"><div><h2>${over ? 'Série de 3 jours terminée' : 'Votre série de tension sur 3 jours'}</h2><p>${status}</p><div class="ser"><span></span><span>Matin</span><span>Soir</span>${[0, 1, 2].map((d) => `<span>Jour ${d + 1}</span>${[0, 1].map((m) => { const i = d * 2 + m, ok = !!s.slots[i]; return `<div class="${!over && i === now && !ok ? 'nx' : ''}" role="img" aria-label="${ok ? 'fait' : i < now ? 'manqué' : 'à faire'}">${`<i class="${ok ? 'on' : ''}"></i>`.repeat(3)}</div>`; }).join('')}`).join('')}</div><div class="row">${over ? `<button class="go" data-a="share:ta">Partager avec mon médecin</button><button class="ghost" data-a="series">Nouvelle série</button>` : '<button class="go" data-a="mes:ta">Prendre ma tension</button>'}</div></div>${s.mean ? `<div>${lcd(s.mean.value, s.mean.value2, 0, over ? 'Moyenne de la série' : 'Moyenne provisoire')}</div>` : `<div>${lcd('---', '--', 0, 'En attente de la première prise')}</div>`}</div>`
       : `<div class="hero"><div><h2>Une consultation approche ?</h2><p>Mesurez votre tension 3 jours de suite, 3 fois le matin et 3 fois le soir. Votre médecin aura une moyenne fiable.</p><div class="row"><button class="go" data-a="series">Lancer une série</button><button class="ghost" data-a="mes:ta">Mesure isolée</button></div></div><div>${last('ta') ? lcd(last('ta').value, last('ta').value2, 0, `Dernière moyenne, ${dt(last('ta').measuredAt)}`) : lcd('---', '--', 0, 'Aucune mesure')}</div></div>`;
     return `<h1 tabindex="-1">${p.isSelf ? 'Bonjour' : 'Carnet de'} ${esc(p.name.split(' ')[0])}</h1><p class="mut">${dt(new Date(), { weekday: 'long', day: 'numeric', month: 'long' })}, ${ageAt(p.birthDate)} ans</p>
@@ -95,8 +95,8 @@ ${adult() && last('ta') ? `<section><h2>Tension sur 3 mois</h2>${chart('ta', p, 
   rappels() {
     const ks = kinds().filter((k) => REMINDERS[k] && !(k === 'poids' && !adult()) && !(k === 'ta' && !adult()));
     return `<h1 tabindex="-1">Rappels</h1><p class="mut">Pour ${esc(P().name)}. Chaque rythme indique sa source officielle, ou précise qu’il n’en a pas.</p>${isApp ? '' : '<div class="adv none"><p>Les notifications s’affichent dans l’application Android. Les réglages faits ici s’y appliquent à la prochaine ouverture.</p></div>'}<div>${ks.map((k) => {
-      const R = REMINDERS[k], r = reminder(k), s = r.schedule;
-      return `<form class="li rem" data-s="rem" data-k="${k}"><div><h3>${R.title}</h3><small>${R.why}</small><br>${src(R.sources)}<div class="g3 gap">${k === 'ta' ? `<label for="t1-${k}">Matin<input id="t1-${k}" type="time" value="${s.morning}" required></label><label for="t2-${k}">Soir<input id="t2-${k}" type="time" min="14:00" value="${s.evening}" required></label>` : `<label for="f-${k}">Rythme<select id="f-${k}">${Object.entries(FREQS).map(([f, l]) => `<option value="${f}" ${f === s.freq ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label for="d-${k}">À partir du<input id="d-${k}" type="date" value="${s.start}" required></label><label for="t-${k}">Heure<input id="t-${k}" type="time" value="${s.time}" required></label>`}</div>${k === 'ta' ? `<small>Les notifications suivent la série en cours. ${P().bpSeriesStart ? `Dernière série : ${dt(P().bpSeriesStart + 'T12:00', long)}.` : 'Lancez une série depuis l’accueil.'}</small>` : ''}</div><div class="act">${check(`on-${k}`, 'Actif', r.enabled ? 'checked' : '')}<button>Enregistrer</button></div></form>`; }).join('')}</div>`;
+      const R = REMINDERS[k], r = reminder(k), s = r.schedule, next = k === 'ta' && r.enabled ? seriesStarts(s, new Date(), 1, 0)[0] : null;
+      return `<form class="li rem" data-s="rem" data-k="${k}"><div><h3>${R.title}</h3><small>${R.why}</small><br>${src(R.sources)}<div class="g3 gap">${k === 'ta' ? `<label for="f-${k}">Une série<select id="f-${k}">${Object.entries(SERIES_FREQS).map(([f, l]) => `<option value="${f}" ${f === s.freq ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label for="d-${k}">À partir du<input id="d-${k}" type="date" value="${s.start}" required></label><label for="t1-${k}">Matin<input id="t1-${k}" type="time" value="${s.morning}" required></label><label for="t2-${k}">Soir<input id="t2-${k}" type="time" min="14:00" value="${s.evening}" required></label>` : `<label for="f-${k}">Rythme<select id="f-${k}">${Object.entries(FREQS).map(([f, l]) => `<option value="${f}" ${f === s.freq ? 'selected' : ''}>${l}</option>`).join('')}</select></label><label for="d-${k}">À partir du<input id="d-${k}" type="date" value="${s.start}" required></label><label for="t-${k}">Heure<input id="t-${k}" type="time" value="${s.time}" required></label>`}</div>${k === 'ta' ? `<small>${next ? `Prochaine série : ${dt(next + 'T12:00', long)}. ` : ''}Vous pouvez aussi lancer une série depuis l’accueil : le rythme repart alors de cette date.</small>` : ''}</div><div class="act">${check(`on-${k}`, 'Actif', r.enabled ? 'checked' : '')}<button>Enregistrer</button></div></form>`; }).join('')}</div>`;
   },
 
   partager() {
@@ -187,6 +187,8 @@ async function boot() {
   if (!S.me.profiles.some((p) => p.id === S.who)) S.who = S.me.profiles[0].id;
   [S.reminders, S.shares] = await Promise.all([api('GET', '/reminders'), api('GET', '/shares'), loadData(), ...S.me.profiles.map(async (p) => { S.care[p.id] = await api('GET', `/profiles/${p.id}/care`); })]);
   F.doc ??= S.me.doctorEmail ?? ''; sync();
+  // Des rappels sont actifs par défaut : Android demande l'autorisation une fois, à la première ouverture.
+  if (isApp && !store.get('notifAsked') && S.reminders.some((r) => r.enabled)) { store.set('notifAsked', '1'); askNotifications().then((ok) => ok && sync()).catch(console.error); }
 }
 const sync = () => syncNotifications(S.reminders, S.me.profiles, S.care).catch((e) => { console.error(e); toast('Les notifications n’ont pas pu être programmées.'); });
 const putProfile = (p) => { S.me.profiles = S.me.profiles.map((x) => (x.id === p.id ? p : x)); };
@@ -254,7 +256,7 @@ const SUBMIT = {
   async forgot() { if (isApp) setServer($('srv').value.trim()); await api('POST', '/auth/forgot', { email: $('mail').value.trim() }); go('connexion'); toast('Si un compte existe, un lien vient de partir vers cette adresse.'); },
   async reset() { await api('POST', '/auth/reset', { token: secret, password: $('rpw').value }); go('connexion'); toast('Mot de passe enregistré. Connectez-vous.'); },
   async series() {
-    const start = $('sd').value, schedule = { morning: $('sm').value, evening: $('se').value };
+    const start = $('sd').value, schedule = { freq: reminder('ta').schedule.freq, start, morning: $('sm').value, evening: $('se').value };
     putProfile(await api('PATCH', `/profiles/${S.who}`, { bpSeriesStart: start })); await saveReminder('ta', true, schedule);
     S.series = false; sync(); render(true); toast('Série lancée');
   },
@@ -273,7 +275,7 @@ const SUBMIT = {
   },
   async rem(form) {
     const k = form.dataset.k, on = $(`on-${k}`).checked;
-    await saveReminder(k, on, k === 'ta' ? { morning: $('t1-ta').value, evening: $('t2-ta').value } : { freq: $(`f-${k}`).value, time: $(`t-${k}`).value, start: $(`d-${k}`).value });
+    await saveReminder(k, on, k === 'ta' ? { freq: $('f-ta').value, start: $('d-ta').value, morning: $('t1-ta').value, evening: $('t2-ta').value } : { freq: $(`f-${k}`).value, time: $(`t-${k}`).value, start: $(`d-${k}`).value });
     sync(); render(); toast(on ? 'Rappel enregistré' : 'Rappel désactivé');
   },
   async share() {

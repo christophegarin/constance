@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { METRICS, KINDS, REMINDERS, cleanSchedule, averageReadings, ageAt, kindsFor } from '@constance/shared';
+import { METRICS, KINDS, REMINDERS, cleanSchedule, withDefaults, averageReadings, ageAt, kindsFor } from '@constance/shared';
 import { tx } from './db.js';
 import { hashPassword, verifyPassword, newToken, hashToken } from './crypto.js';
 import { buildPdf, buildCsv } from './report.js';
@@ -312,7 +312,12 @@ export async function buildApp({ config, pool, mailer, logger = true }) {
     });
 
     /* Rappels */
-    r.get('/api/reminders', async (req) => (await q('SELECT r.profile_id, r.kind, r.enabled, r.schedule FROM reminders r JOIN profiles p ON p.id = r.profile_id WHERE p.user_id = $1', [req.user.id])).map((x) => ({ profileId: x.profile_id, kind: x.kind, enabled: x.enabled, schedule: x.schedule })));
+    const reminders = async (p, createdAt) => withDefaults(p, createdAt.toISOString().slice(0, 10), await q('SELECT kind, enabled, schedule FROM reminders WHERE profile_id = $1', [p.id]));
+    r.get('/api/reminders', async (req) => {
+      const out = [];
+      for (const x of await q('SELECT * FROM profiles WHERE user_id = $1 ORDER BY created_at', [req.user.id])) out.push(...(await reminders(profileOut(x), x.created_at)).map((m) => ({ profileId: x.id, ...m })));
+      return out;
+    });
     r.put('/api/profiles/:id/reminders/:kind', { schema: { params: obj({ id: uuid, kind: { enum: Object.keys(REMINDERS) } }), body: obj({ enabled: { type: 'boolean' }, schedule: { type: 'object' } }) } }, async (req) => {
       const p = await own(req), s = cleanSchedule(req.params.kind, req.body.schedule); if (!s) fail(400, 'Vérifiez l’horaire du rappel.');
       await pool.query('INSERT INTO reminders VALUES ($1, $2, $3, $4) ON CONFLICT (profile_id, kind) DO UPDATE SET enabled = $3, schedule = $4', [p.id, req.params.kind, req.body.enabled, s]);

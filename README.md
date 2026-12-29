@@ -7,7 +7,7 @@ Carnet de suivi des constantes de santé, sur le web et sur Android : tension, p
 - **Objectif de tension personnel**, quand votre médecin en a fixé un ; sinon 135/85
 - **Alertes** si une valeur est extrême : fenêtre à l'écran et notification Android, avec le bon numéro, 15 ou médecin traitant
 - **Graphiques** comparés aux repères
-- **Rappels** par notification Android, qui fonctionnent hors ligne une fois réglés
+- **Rappels** par notification Android, qui fonctionnent hors ligne : série de tension et tour de taille chaque année, poids chaque mois par défaut, le tout réglable
 - **Export** PDF et CSV
 - **Partage avec le médecin** : e-mail avec un PDF qui ne contient que ce que vous avez choisi
 - **Profils enfants** gérés par les parents
@@ -23,7 +23,13 @@ Carnet de suivi des constantes de santé, sur le web et sur Android : tension, p
 
 Il faut Docker, un nom de domaine servi en HTTPS par votre reverse proxy, et un serveur SMTP.
 
-Récupérez le code, puis placez-vous dans son dossier et créez votre configuration :
+Récupérez le code :
+
+```bash
+git clone https://github.com/christophegarin/constance.git && cd constance
+```
+
+Créez votre configuration :
 
 ```bash
 cp .env.example .env && chmod 600 .env

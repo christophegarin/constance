@@ -102,3 +102,7 @@ test('vaccins : étape en cours, faite ou à venir', () => {
   assert.deepEqual(st('1980-05-10', [], 'rota'), []); assert.deepEqual(st('1980-05-10', [], 'pneumo'), ['later:780']); assert.deepEqual(st('2016-06-01', [], 'ror'), ['check:16']);
   assert.ok(vaccinePlan('1960-01-01', [], '2026-06-01').every((x) => VACCINES[x.id]));
 });
+test('fiche d’urgence : le vide n’est jamais présenté comme une réponse', async () => {
+  const { emergencyLines } = await import('../index.js'), e = { blood: '', noAllergy: false, allergies: '', treatments: '', conditions: '', devices: '', notes: '' }, all = (x) => emergencyLines({ ...e, ...x })[0];
+  assert.ok(emergencyLines(e).every((l) => l[1] === null)); assert.deepEqual(all({ noAllergy: true }).slice(1), ['Aucune connue', false]); assert.deepEqual(all({ allergies: 'Latex' }).slice(1), ['Latex', true]);
+});

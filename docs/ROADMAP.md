@@ -20,7 +20,6 @@ Une alternative à la pièce jointe pour l'envoi au médecin : l'e-mail contient
 ## Idées
 
 - **Traitements** : liste des médicaments, rappels de prise, et prise notée à côté de la tension
-- **Fiche d'urgence** : allergies, traitements, groupe sanguin, personne à prévenir, accessible hors ligne sur le téléphone
 - **Symptômes et notes** datés, affichés sur les graphiques
 - **Préparer ma consultation** : relevé, questions et vaccins dans un seul PDF
 - **Mesures hors ligne** sur Android, envoyées au retour du réseau

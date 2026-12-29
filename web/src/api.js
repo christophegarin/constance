@@ -1,6 +1,6 @@
 import { isApp } from './native.js';
 
-const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* stockage indisponible */ } } };
+export const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* stockage indisponible */ } } };
 export const getServer = () => (isApp ? store.get('server') || import.meta.env.VITE_API_URL || '' : '');
 export function setServer(input) {
   const u = new URL(/^https?:\/\//.test(input) ? input : `https://${input}`);

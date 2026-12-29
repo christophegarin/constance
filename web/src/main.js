@@ -7,10 +7,11 @@ import qrcode from 'qrcode-generator';
 import { METRICS, SOURCES, REMINDERS, FREQS, kindsFor, evaluate, format, isAdult, ageAt, bpSeries, URGENCE } from '@constance/shared';
 import { $, esc, dt, hm, long, isoDay, num, src, advice, LEVELS, lcd, posture } from './ui.js';
 import { chart, table, resetCharts, observeCharts } from './charts.js';
-import { api, getServer, setServer, setToken } from './api.js';
+import { api, getServer, setServer, setToken, store } from './api.js';
 import { isApp, saveFile, askNotifications, syncNotifications, notifyAlert, onNotificationTap, onBack } from './native.js';
 import { care, doctorToCall, tel, ROLES, EMPTY } from './care.js';
 import { admin } from './admin.js';
+import { emergency, localSheets, forgetSheets } from './emergency.js';
 
 const app = $('app'), DAY = 864e5, WAIT = 60e3;
 /** S : état de l'application. F : saisies en cours (jamais les mots de passe). */
@@ -32,18 +33,18 @@ const check = (id, label, o = '') => `<label class="chk"><input type="checkbox" 
 const sexSelect = (id, v, kid) => `<label for="${id}">Sexe<select id="${id}"><option value="F">${kid ? 'Fille' : 'Femme'}</option><option value="M" ${v === 'M' ? 'selected' : ''}>${kid ? 'Garçon' : 'Homme'}</option></select></label>`;
 
 /* ---------- Écrans ---------- */
-const ICONS = { accueil: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', mesurer: 'M12 5v14M5 12h14', suivi: 'M3 3v18h18M7 15l4-5 4 3 5-7', rappels: 'M6 16V10a6 6 0 0112 0v6l2 2H4zM10 21h4', partager: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9', famille: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 100-6M18 14c3 .5 4 3 4 6', prevention: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4', vaccins: 'M18 2l4 4M20 4l-3 3M9 6l9 9-6 6H6l-3 0 0-3v-3zM12 9l-3 3M15 12l-3 3', praticiens: 'M5 3v6a4 4 0 008 0V3M9 13v3a5 5 0 0010 0v-3M19 13a2 2 0 100-4 2 2 0 000 4', admin: 'M4 20V10M10 20V4M16 20v-7M22 20H2', comptes: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 100-6M18 14c3 .5 4 3 4 6', journal: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4', sources: 'M4 4h7v16H4zM13 4h7v16h-7z', compte: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-7 8-7s8 3 8 7' };
-const NAV = [['accueil', 'Accueil'], ['suivi', 'Suivi'], ['mesurer', 'Mesurer'], ['rappels', 'Rappels'], ['partager', 'Partager'], ['prevention', 'Prévention', 1], ['vaccins', 'Vaccins', 1], ['praticiens', 'Praticiens', 1], ['famille', 'Famille', 1], ['sources', 'Sources', 1], ['compte', 'Mon compte', 1]];
+const ICONS = { accueil: 'M3 11l9-8 9 8v10h-6v-6H9v6H3z', mesurer: 'M12 5v14M5 12h14', suivi: 'M3 3v18h18M7 15l4-5 4 3 5-7', rappels: 'M6 16V10a6 6 0 0112 0v6l2 2H4zM10 21h4', partager: 'M12 15V3M8 7l4-4 4 4M5 12v9h14v-9', famille: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 100-6M18 14c3 .5 4 3 4 6', prevention: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4', vaccins: 'M18 2l4 4M20 4l-3 3M9 6l9 9-6 6H6l-3 0 0-3v-3zM12 9l-3 3M15 12l-3 3', urgence: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z', praticiens: 'M5 3v6a4 4 0 008 0V3M9 13v3a5 5 0 0010 0v-3M19 13a2 2 0 100-4 2 2 0 000 4', admin: 'M4 20V10M10 20V4M16 20v-7M22 20H2', comptes: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-7 7-7s7 3 7 7M17 11a3 3 0 100-6M18 14c3 .5 4 3 4 6', journal: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4', sources: 'M4 4h7v16H4zM13 4h7v16h-7z', compte: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.500-7 8-7s8 3 8 7' };
+const NAV = [['accueil', 'Accueil'], ['suivi', 'Suivi'], ['mesurer', 'Mesurer'], ['rappels', 'Rappels'], ['partager', 'Partager'], ['prevention', 'Prévention', 1], ['vaccins', 'Vaccins', 1], ['praticiens', 'Praticiens', 1], ['urgence', 'Fiche d’urgence', 1], ['famille', 'Famille', 1], ['sources', 'Sources', 1], ['compte', 'Mon compte', 1]];
 const ADMIN_NAV = [['admin', 'Statistiques'], ['comptes', 'Comptes'], ['journal', 'Journal'], ['compte', 'Mon compte']];
 const isAdmin = () => S.me?.role === 'admin', navOf = () => (isAdmin() ? ADMIN_NAV : NAV);
-const PUBLIC = ['code', 'profil', 'connexion', 'inscription', 'confirmer', 'oubli', 'motdepasse', 'confidentialite'];
+const PUBLIC = ['fiche', 'code', 'profil', 'connexion', 'inscription', 'confirmer', 'oubli', 'motdepasse', 'confidentialite'];
 const door = (text, form, a = 131, b = 83) => `<div class="log"><div class="pic"><div class="dev">${lcd(a, b, 70, 'Moyenne des 3 prises')}<div class="b"><i></i></div></div><p>${text}</p></div><div>${form}<p class="foot"><a href="#confidentialite">Confidentialité</a></p></div></div>`;
 const server = () => (isApp ? `<label for="srv">Adresse du serveur<input id="srv" value="${esc(F.srv ?? getServer())}" placeholder="constance.exemple.fr" autocapitalize="off" autocorrect="off" inputmode="url" required></label>` : '');
 
 const CONSENT = () => check('c1', 'J’accepte que mes données de santé soient enregistrées pour assurer mon suivi. Je peux retirer cet accord et tout supprimer à tout moment.', 'required') + check('c2', 'J’ai compris que l’application ne pose pas de diagnostic et ne remplace pas un médecin.', 'required');
 
 const VIEWS = {
-  connexion: () => door('Vos mesures, leur moyenne et leur évolution, prêtes pour votre médecin.', `<form data-s="login"><h1 tabindex="-1">Constance</h1><p class="mut">Connectez-vous à votre carnet de santé.</p>${server()}${inp('mail', 'Adresse e-mail', 'type="email" autocomplete="username" required')}${pw('pw', 'Mot de passe', 'autocomplete="current-password"')}${err}<button class="go wide">Se connecter</button><p class="ctr"><a href="#oubli">Mot de passe oublié</a></p>${S.config.signupOpen ? '<p>Pas encore de compte ?</p><button type="button" class="wide" data-a="go:inscription">Créer un compte</button>' : ''}</form>`),
+  connexion: () => door('Vos mesures, leur moyenne et leur évolution, prêtes pour votre médecin.', `<form data-s="login"><h1 tabindex="-1">Constance</h1><p class="mut">Connectez-vous à votre carnet de santé.</p>${localSheets().length ? '<button type="button" class="wide sosb" data-a="go:fiche">Ouvrir la fiche d’urgence</button>' : ''}${server()}${inp('mail', 'Adresse e-mail', 'type="email" autocomplete="username" required')}${pw('pw', 'Mot de passe', 'autocomplete="current-password"')}${err}<button class="go wide">Se connecter</button><p class="ctr"><a href="#oubli">Mot de passe oublié</a></p>${S.config.signupOpen ? '<p>Pas encore de compte ?</p><button type="button" class="wide" data-a="go:inscription">Créer un compte</button>' : ''}</form>`),
   code: () => door('Une deuxième clé protège votre carnet.', `<form data-s="code"><h1 tabindex="-1">Code de vérification</h1><p class="mut">Ouvrez votre application d’authentification et recopiez le code à 6 chiffres. Sans votre téléphone, utilisez un code de secours.</p>${inp('otp', 'Code', 'required autocomplete="one-time-code" autocapitalize="off" minlength="6" maxlength="24"')}${err}<div class="row"><button type="button" data-a="go:connexion">Retour</button><button class="go">Continuer</button></div></form>`),
   profil: () => door('Le sexe, l’âge et la taille servent à calculer l’IMC et à choisir les bons repères.', `<form data-s="profile"><h1 tabindex="-1">Bienvenue</h1><p class="mut">Complétez votre profil pour ouvrir votre carnet.</p>${inp('nn', 'Prénom et nom', 'required maxlength="80" autocomplete="name"')}<div class="g2">${sexSelect('nsx', F.nsx)}${inp('ncm', 'Taille (cm)', 'inputmode="decimal" required')}</div>${inp('nb', 'Date de naissance', `type="date" required min="1900-01-01" max="${isoDay()}"`)}${CONSENT()}${err}<div class="row"><button type="button" data-a="logout">Quitter</button><button class="go">Ouvrir mon carnet</button></div></form>`),
   inscription: () => door('Le sexe, l’âge et la taille servent à calculer l’IMC et à choisir les bons repères.', S.step === 4
@@ -54,7 +55,7 @@ const VIEWS = {
   motdepasse: () => door('Tous vos appareils seront déconnectés.', `<form data-s="reset"><h1 tabindex="-1">Nouveau mot de passe</h1>${pw('rpw', 'Mot de passe (12 caractères au minimum)', 'minlength="12" autocomplete="new-password"')}${err}<button class="go wide">Enregistrer</button></form>`),
   confidentialite: () => { const o = S.config.operator; return `<div class="doc"><h1 tabindex="-1">Confidentialité</h1><p>Vos données servent uniquement à votre suivi. Elles ne sont ni vendues, ni utilisées pour de la publicité, et l’application ne contient aucun outil de mesure d’audience.</p>
 <h2>Responsable</h2><p>${esc(o.name) || 'La personne qui administre ce serveur.'}${o.contact ? `<br>Contact : ${esc(o.contact)}` : ''}${o.hosting ? `<br>Hébergement : ${esc(o.hosting)}` : ''}</p>
-<h2>Données enregistrées</h2><ul><li>Votre adresse e-mail et une empreinte de votre mot de passe.</li><li>Pour chaque profil : nom, sexe, date de naissance, taille, mesures, rappels, rendez-vous de prévention, vaccins et coordonnées de praticiens.</li><li>Vos connexions : date, adresse IP et type d’appareil, pendant 6 mois, pour la sécurité du compte.</li><li>L’adresse e-mail de votre médecin et la liste de vos envois, sans les valeurs, pendant un an.</li></ul>
+<h2>Données enregistrées</h2><ul><li>Votre adresse e-mail et une empreinte de votre mot de passe.</li><li>Pour chaque profil : nom, sexe, date de naissance, taille, mesures, rappels, rendez-vous de prévention, vaccins, fiche d’urgence (allergies, traitements, antécédents, personnes à prévenir) et coordonnées de praticiens.</li><li>Vos connexions : date, adresse IP et type d’appareil, pendant 6 mois, pour la sécurité du compte.</li><li>L’adresse e-mail de votre médecin et la liste de vos envois, sans les valeurs, pendant un an.</li></ul>
 <h2>Base légale</h2><p>Votre consentement, donné à l’inscription. Pour un enfant de moins de 15 ans, il est donné avec le titulaire de l’autorité parentale.</p>
 <h2>Envoi au médecin</h2><p>Le PDF part par e-mail, uniquement à votre demande, avec les seules constantes que vous cochez. Un e-mail n’est pas chiffré de bout en bout : vérifiez bien l’adresse.</p>
 <h2>Ce que voit l’administrateur</h2><p>Votre adresse e-mail, l’état de votre compte et vos connexions, plus des totaux anonymes pour tout le site. L’interface d’administration ne donne accès ni à votre profil, ni à vos mesures. Comme pour tout service en ligne, la personne qui gère le serveur a techniquement accès à la base de données.</p>
@@ -174,7 +175,7 @@ async function boot() {
   S.me = await api('GET', '/me'); if (isAdmin() || !S.me.profiles.length) return;
   if (!S.me.profiles.some((p) => p.id === S.who)) S.who = S.me.profiles[0].id;
   [S.reminders, S.shares] = await Promise.all([api('GET', '/reminders'), api('GET', '/shares'), loadData(), ...S.me.profiles.map(async (p) => { S.care[p.id] = await api('GET', `/profiles/${p.id}/care`); })]);
-  F.doc ??= S.me.doctorEmail ?? ''; sync();
+  F.doc ??= S.me.doctorEmail ?? ''; EMG.syncSheets(); sync();
 }
 const sync = () => syncNotifications(S.reminders, S.me.profiles, S.care).catch((e) => { console.error(e); toast('Les notifications n’ont pas pu être programmées.'); });
 const putProfile = (p) => { S.me.profiles = S.me.profiles.map((x) => (x.id === p.id ? p : x)); };
@@ -213,7 +214,7 @@ const ACT = {
   kill: async () => { const v = await confirmBox('Supprimer votre compte ?', 'Votre compte, vos mesures et celles de vos enfants seront effacés définitivement.', 'Supprimer mon compte', { danger: 1, password: 1 }); if (v === null) return; await api('POST', '/me/delete', { password: v }); leave(); toast('Compte supprimé'); },
   logout: async () => { try { await api('POST', '/auth/logout'); } finally { leave(); } },
 };
-function leave() { setToken(null); syncNotifications([], [], {}); F = {}; reset(); go('connexion'); }
+function leave() { setToken(null); forgetSheets(); syncNotifications([], [], {}); F = {}; reset(); go('connexion'); }
 
 const entered = async (r) => { if (isApp) setToken(r.token); await boot(); go(isAdmin() ? 'admin' : 'accueil'); };
 let secret = ''; // jeton reçu par e-mail
@@ -277,8 +278,9 @@ const SUBMIT = {
   async newpw() { await api('POST', '/me/password', { current: $('o1').value, password: $('o2').value }); render(); toast('Mot de passe changé. Vos autres appareils sont déconnectés.'); },
 };
 
-const ctx = { get S() { return S; }, get F() { return F; }, P: () => P(), inp, check, err, render, toast, confirmBox, sync: () => sync(), reminder, allowNotifications };
-const CARE = care(ctx), ADM = admin(ctx);
+const ctx = { get S() { return S; }, get F() { return F; }, P: () => P(), inp, check, err, bad, render, toast, confirmBox, sync: () => sync(), reminder, allowNotifications };
+const CARE = care(ctx), ADM = admin(ctx), EMG = emergency(ctx);
+for (const [to, k] of [[VIEWS, 'VIEWS'], [ACT, 'ACT'], [SUBMIT, 'SUBMIT']]) Object.assign(to, EMG[k]);
 Object.assign(VIEWS, CARE.VIEWS, ADM.VIEWS); Object.assign(ACT, CARE.ACT, ADM.ACT); Object.assign(SUBMIT, CARE.SUBMIT, ADM.SUBMIT);
 
 app.addEventListener('click', async (e) => {
@@ -295,6 +297,7 @@ app.addEventListener('input', (e) => { const t = e.target; if (t.id && !['passwo
 app.addEventListener('change', async (e) => {
   const t = e.target, [a, x] = (t.dataset.c ?? '').split(':');
   if (a === 'who') { try { await ACT.who(t.value); } catch (er) { report(er); } }
+  if (a === 'keep') { try { EMG.keep(t.checked); } catch (er) { t.checked = !t.checked; report(er); } }
   if (a === 'vrem') { try { await saveReminder('vaccins', t.checked, {}); sync(); toast(t.checked ? 'Rappels activés' : 'Rappels désactivés'); } catch (er) { t.checked = !t.checked; report(er); } }
   if (a === 'kind') { S.share.kinds = t.checked ? [...S.share.kinds, x] : S.share.kinds.filter((k) => k !== x); render(); }
   if ((a === 'from' || a === 'to') && t.value) { S.share[a] = t.value; render(); }
@@ -306,6 +309,8 @@ function route() {
   if (!VIEWS[h] || (['confirmer', 'motdepasse'].includes(h) && !secret)) h = S.me ? 'accueil' : 'connexion';
   if (!PUBLIC.includes(h) && !S.me) h = 'connexion';
   if (h === 'code' && !S.ticket) h = 'connexion';
+  if (h === 'fiche') h = S.me ? 'urgence' : localSheets().length ? 'fiche' : 'connexion';
+  if (h === 'fiche') $('live').innerHTML = ''; // le message d'erreur réseau masquerait le bouton du 15
   if (S.me && ['connexion', 'inscription', 'oubli', 'code', 'profil'].includes(h)) h = 'accueil';
   if (S.me && !['confidentialite', 'motdepasse', 'confirmer'].includes(h)) {
     if (isAdmin()) { if (!ADMIN_NAV.some(([k]) => k === h)) h = 'admin'; if (!S.me.mfa) h = 'compte'; } else if (!S.me.profiles.length) h = 'profil'; else if (ADM.VIEWS[h]) h = 'accueil';
@@ -313,10 +318,14 @@ function route() {
   if (S.view !== h) { S.edit = null; S.target = false; S.mfa = null; }
   if (h !== 'inscription') S.step = 1; if (h !== 'mesurer') S.result = null; if (h !== 'accueil') S.series = false;
   S.view = h; render(true); if (isAdmin()) ADM.load(h).catch(report);
+  if (h === 'connexion') resume(); // le réseau a pu revenir pendant la lecture de la fiche
 }
 addEventListener('hashchange', route);
 const refresh = () => { if (S.me && !isAdmin() && S.me.profiles.length && !S.edit && !S.target && !S.mfa && !document.querySelector('dialog[open]') && !['mesurer', 'partager'].includes(S.view)) boot().then(() => render()).catch(report); };
 addEventListener('app-resume', refresh);
+/** Ouverte sans réseau, l'app reprend la session enregistrée dès que le serveur répond. */
+const resume = async () => { if (S.me || !isApp || !store.get('token') || S.view !== 'connexion') return; try { await boot(); route(); } catch (e) { S.me = null; if (e.status === 401) setToken(null); else if (e.status) report(e); } };
+addEventListener('online', resume); addEventListener('app-resume', resume);
 
 const ready = (async () => {
   if (!isApp || getServer()) {

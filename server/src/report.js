@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { readFileSync } from 'node:fs';
-import { METRICS, SOURCES, format, evaluate, references, isAdult, ageAt, bmi, context } from '@constance/shared';
+import { METRICS, SOURCES, format, evaluate, references, isAdult, ageAt, bmi, context, emergencyLines } from '@constance/shared';
 
 // TTF tirés du paquet @fontsource (licence OFL) : pdfkit échoue sur les accents des fichiers woff2.
 const font = (w) => readFileSync(new URL(`../assets/atkinson-${w}.ttf`, import.meta.url));
@@ -113,4 +113,23 @@ export function buildCsv({ profile, measurements, kinds, heights, tz }) {
     (m.readings ?? []).map((r) => r.filter((x) => x != null).join('/')).join(' '), evaluate(m, profile, heights).title,
   ]);
   return '\ufeff' + lines.map((l) => l.map(q).join(';')).join('\r\n') + '\r\n';
+}
+
+/** Fiche d'urgence, à imprimer. */
+export function buildEmergencyPdf(profile, e, doctor) {
+  const doc = new PDFDocument({ size: 'A4', margin: 50, info: { Title: 'Fiche d’urgence', Author: 'Constance' }, lang: 'fr' }), chunks = [];
+  const done = new Promise((ok, ko) => { doc.on('data', (c) => chunks.push(c)); doc.on('end', () => ok(Buffer.concat(chunks))); doc.on('error', ko); });
+  doc.registerFont('R', REG); doc.registerFont('B', BOLD);
+  doc.rect(0, 0, 596, 104).fill('#b3132f');
+  doc.font('B').fontSize(13).fillColor('#fff').text('FICHE D’URGENCE', 50, 26).fontSize(22).text(clean(profile.name), { width: 495, height: 28, ellipsis: true });
+  doc.font('R').fontSize(11).text(`${profile.sex === 'F' ? 'Née' : 'Né'} le ${dateOnly(profile.birthDate)}`); doc.x = 50; doc.y = 122;
+  const item = (label, value, hot) => {
+    doc.font('R').fontSize(12).fillColor(MUT).text(label); doc.font(value ? 'B' : 'R').fontSize(16).fillColor(hot ? '#a5112b' : value ? INK : MUT).text(clean(value ?? 'Non renseigné'));
+    doc.moveDown(0.35); const y = doc.y; doc.moveTo(50, y).lineTo(545, y).lineWidth(0.5).strokeColor(LINE).stroke(); doc.moveDown(0.45);
+  };
+  for (const [l, v, hot] of emergencyLines(e)) if (v || l !== 'À savoir') item(l, v, hot);
+  item('Personnes à prévenir', e.people.map((p) => `${p.name}${p.link ? `, ${p.link}` : ''} : ${p.phone}`).join('\n') || null);
+  if (doctor) item('Médecin', `${doctor.name} : ${doctor.phone}`);
+  doc.font('R').fontSize(9).fillColor(MUT).text(`Informations déclarées par la personne ou son représentant, mises à jour le ${day(e.updatedAt, 'Europe/Paris')}. Urgence médicale : 15 ou 112. Par SMS : 114.`);
+  doc.end(); return done;
 }

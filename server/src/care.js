@@ -1,10 +1,12 @@
 /** Praticiens, rendez-vous de prévention et carnet de vaccination : un même modèle, une liste par profil. */
-import { PREVENTION, VACCINES } from '@constance/shared';
+import { isAdult, BLOOD, MAX_PEOPLE, PREVENTION, VACCINES } from '@constance/shared';
+
+import { buildEmergencyPdf } from './report.js';
 
 export const ROLES = ['medecin', 'dentiste', 'pediatre', 'gynecologue', 'sagefemme', 'cardiologue', 'ophtalmologue', 'infirmier', 'pharmacie', 'autre'];
 const MAX = 300, iso = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 
-export function careRoutes(r, { q, own, fail, obj, str, date, uuid }) {
+export function careRoutes(r, { q, own, fail, obj, str, date, uuid, limit }) {
   const text = (max) => ({ type: 'string', maxLength: max }), orNull = (s) => ({ anyOf: [s, { type: 'null' }] });
   const TABLES = {
     contacts: {
@@ -24,9 +26,23 @@ export function careRoutes(r, { q, own, fail, obj, str, date, uuid }) {
     },
   };
   const load = async (name, pid) => { const T = TABLES[name]; return (await q(`SELECT * FROM ${name} WHERE profile_id = $1 ORDER BY ${T.order}`, [pid])).map((x) => ({ id: x.id, ...Object.fromEntries(Object.entries(T.cols).map(([k, c]) => [k, x[c]])) })); };
-  const all = async (pid) => ({ contacts: await load('contacts', pid), prevention: await load('prevention', pid), vaccinations: await load('vaccinations', pid) });
+  const sheet = async (pid) => { const [e] = await q('SELECT * FROM emergency WHERE profile_id = $1', [pid]); return e ? { blood: e.blood, noAllergy: e.no_allergy, allergies: e.allergies, treatments: e.treatments, conditions: e.conditions, devices: e.devices, notes: e.notes, people: e.people, updatedAt: e.updated_at } : null; };
+  const all = async (pid) => ({ emergency: await sheet(pid), contacts: await load('contacts', pid), prevention: await load('prevention', pid), vaccinations: await load('vaccinations', pid) });
 
   r.get('/api/profiles/:id/care', { schema: { params: obj({ id: uuid }) } }, async (req) => all((await own(req)).id));
+  const person = obj({ name: str(1, 100), link: text(60), phone: { type: 'string', minLength: 2, maxLength: 30, pattern: '^[0-9+(). /-]*$' } });
+  r.put('/api/profiles/:id/emergency', { schema: { params: obj({ id: uuid }), body: obj({ blood: { enum: ['', ...BLOOD] }, noAllergy: { type: 'boolean' }, allergies: text(1000), treatments: text(1000), conditions: text(1000), devices: text(1000), notes: text(1000), people: { type: 'array', maxItems: MAX_PEOPLE, items: person } }) } }, async (req) => {
+    const p = await own(req), b = req.body, t = (k) => b[k].trim();
+    if (b.noAllergy && t('allergies')) fail(400, 'Choisissez entre « Aucune allergie connue » et une allergie.');
+    await q(`INSERT INTO emergency (profile_id, blood, no_allergy, allergies, treatments, conditions, devices, notes, people) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      ON CONFLICT (profile_id) DO UPDATE SET blood = $2, no_allergy = $3, allergies = $4, treatments = $5, conditions = $6, devices = $7, notes = $8, people = $9, updated_at = now()`, [p.id, b.blood, b.noAllergy, t('allergies'), t('treatments'), t('conditions'), t('devices'), t('notes'), JSON.stringify(b.people)]);
+    return sheet(p.id);
+  });
+  r.post('/api/profiles/:id/emergency/pdf', { ...limit(30, '10 minutes'), schema: { params: obj({ id: uuid }) } }, async (req, reply) => {
+    const p = await own(req), e = await sheet(p.id); if (!e) fail(404, 'Remplissez d’abord la fiche.');
+    const list = await load('contacts', p.id), doctor = (isAdult(p) ? ['medecin'] : ['pediatre', 'medecin']).map((k) => list.find((c) => c.role === k && c.phone)).find(Boolean);
+    return reply.header('cache-control', 'no-store').type('application/pdf').send(await buildEmergencyPdf(p, e, doctor));
+  });
   for (const [name, T] of Object.entries(TABLES)) {
     const keys = Object.keys(T.cols), cols = keys.map((k) => T.cols[k]), body = obj(T.schema), vals = (b) => keys.map((k) => (typeof b[k] === 'string' ? b[k].trim() : b[k]));
     r.post(`/api/profiles/:id/${name}`, { schema: { params: obj({ id: uuid }), body } }, async (req, reply) => {

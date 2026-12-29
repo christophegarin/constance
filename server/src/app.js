@@ -232,7 +232,7 @@ export async function buildApp({ config, pool, mailer, logger = true }) {
       if (!p) fail(404, 'Ce profil est introuvable.'); return profileOut(p);
     };
     const id = { params: obj({ id: uuid }) };
-    const care = careRoutes(r, { q, own, fail, obj, str, date, uuid });
+    const care = careRoutes(r, { q, own, fail, obj, str, date, uuid, limit });
 
     /* Profils */
     /** Compte créé par un admin : la personne donne elle-même son accord et ses informations. */

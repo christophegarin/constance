@@ -26,6 +26,7 @@ services:
       OPERATOR_HOSTING: ${OPERATOR_HOSTING:-}
       APP_SECRET: ${APP_SECRET:?APP_SECRET manque dans .env}
       SIGNUP_OPEN: ${SIGNUP_OPEN:-false}
+      SOURCE_URL: ${SOURCE_URL:-}
       DAILY_SHARES: ${DAILY_SHARES:-10}
     networks: [front, back]
     read_only: true

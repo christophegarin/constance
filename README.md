@@ -1,6 +1,20 @@
 # Constance
 
-Carnet de suivi des constantes de santé, sur le web et sur Android : tension, pouls, oxygène, poids, IMC, glycémie, tour de taille, température, et croissance des enfants.
+[![Tests](https://github.com/christophegarin/constance/actions/workflows/ci.yml/badge.svg)](https://github.com/christophegarin/constance/actions/workflows/ci.yml) [![Licence AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-4543c9)](LICENSE)
+
+**Un carnet de suivi des constantes de santé, sur le web et sur Android, à héberger chez soi.** [English version](README.en.md)
+
+![Accueil de Constance sur ordinateur et sur téléphone](docs/captures/apercu.webp)
+
+*Captures avec des données fictives.*
+
+## Le problème
+
+Une mesure de tension isolée dit peu de chose. La HAS et la SFHTA recommandent trois mesures le matin et trois le soir, pendant trois jours, puis une moyenne. Sur papier, cela fait dix-huit mesures à noter, à moyenner et à transmettre.
+
+Constance guide les mesures, calcule la moyenne, la situe par rapport aux repères officiels et prépare un PDF pour le médecin. La personne choisit ce qu'elle partage.
+
+## Ce que fait l'application
 
 - **Tension en trois mesures**, moyenne calculée automatiquement
 - **Repères et conseils** issus de l'Assurance Maladie, de la HAS, de la Fédération française de cardiologie et de l'OMS ([liste et vérifications](docs/SOURCES.md))
@@ -17,151 +31,47 @@ Carnet de suivi des constantes de santé, sur le web et sur Android : tension, p
 - **Espace utilisateur** : mot de passe, dernières connexions, double authentification et codes de secours
 - **Administration** des comptes et statistiques, sans accès aux données de santé
 
+![Connexion, mesure guidée, suivi, vaccins et mode sombre sur téléphone](docs/captures/mobile.webp)
+
+![Graphique de tension et partage avec le médecin](docs/captures/web.webp)
+
 > Constance aide à suivre des mesures. Elle ne pose pas de diagnostic et ne remplace pas un médecin. En cas d'urgence, appelez le 15 ou le 112.
 
-## Installer avec Docker Compose
+## Les choix qui structurent le projet
 
-Il faut Docker, un nom de domaine servi en HTTPS par votre reverse proxy, et un serveur SMTP.
+- **Rien d'inventé.** Chaque repère médical cite une autorité française, l'OMS ou une société savante. [SOURCES.md](docs/SOURCES.md) dit ce qui a été lu, et ce qui reste un choix de l'application.
+- **L'administrateur ne voit aucune donnée de santé.** Il gère les comptes et des totaux anonymes. Des tests vérifient que ses accès au carnet sont refusés.
+- **Le partage est un geste volontaire.** Rien n'est coché d'avance, et le PDF ne contient que la sélection.
+- **Des notifications discrètes.** Aucune valeur de santé sur l'écran verrouillé.
+- **Un seul code pour le web et Android.** Les calculs et les repères sont partagés avec le serveur.
+- **Peu de dépendances.** Interface en JavaScript sans framework, graphiques en SVG faits pour le projet.
 
-Récupérez le code :
+![Tableau de bord d'administration, sans donnée de santé](docs/captures/administration.webp)
 
-```bash
-git clone https://github.com/christophegarin/constance.git && cd constance
+## Architecture
+
+```mermaid
+flowchart LR
+  W[Navigateur] -->|HTTPS| P[Reverse proxy]
+  A[App Android<br>Capacitor] -->|HTTPS| P
+  P --> S[Serveur Node.js<br>Fastify]
+  S -->|réseau interne| D[(PostgreSQL)]
+  S -->|SMTP, PDF joint| M[Médecin choisi]
 ```
 
-Créez votre configuration :
+| Partie | Technique |
+| --- | --- |
+| Interface | JavaScript, Vite, SVG |
+| Android | Capacitor, notifications locales |
+| Serveur | Node.js 24, Fastify, PDFKit, Nodemailer |
+| Données | PostgreSQL 17, migrations automatiques |
+| Sécurité | scrypt, TOTP, AES-256-GCM, sessions révocables, politique de contenu stricte ([détails](SECURITY.md)) |
+| Qualité | tests unitaires, tests d'API sur une vraie base, parcours complet dans un navigateur, GitHub Actions |
+| Déploiement | Docker Compose, conteneur en lecture seule, base sans accès à Internet |
 
-```bash
-cp .env.example .env && chmod 600 .env
-```
+## Installer
 
-Remplissez `.env`. Pour `POSTGRES_PASSWORD`, puis pour `APP_SECRET` (deux valeurs différentes) :
-
-```bash
-openssl rand -hex 32
-```
-
-Lancez l'application :
-
-```bash
-docker compose up -d --build
-```
-
-La base se crée et se met à jour toute seule au démarrage. L'application écoute sur `127.0.0.1:3000` ; `BIND` et `PORT` changent cette adresse.
-
-### Créer le premier administrateur
-
-```bash
-docker compose exec app node server/src/cli.js create-admin admin@exemple.fr
-```
-
-La commande affiche un lien, valable 24 heures, pour choisir le mot de passe. À la première connexion, l'application demande d'activer la double authentification : elle est obligatoire pour les administrateurs.
-
-Un compte administrateur n'a pas de carnet de santé. Pour suivre vos propres mesures, créez-vous un compte utilisateur avec une autre adresse.
-
-Ensuite, tout se fait dans « Comptes » : créer un compte (la personne reçoit une invitation par e-mail), envoyer un lien de mot de passe, réinitialiser la double authentification, suspendre, supprimer. Les inscriptions libres sont fermées tant que `SIGNUP_OPEN` ne vaut pas `true`.
-
-Un administrateur qui a perdu son téléphone et ses codes de secours :
-
-```bash
-docker compose exec app node server/src/cli.js reset-mfa admin@exemple.fr
-```
-
-### Pangolin
-
-Créez une ressource publique HTTP pour votre domaine, puis :
-
-1. **Désactivez l'authentification de Pangolin sur cette ressource.** Elle est active par défaut et bloquerait l'application Android et les liens reçus par e-mail. Constance gère ses propres comptes.
-2. Donnez comme cible le port de Constance :
-   - connecteur sur la même machine, en réseau `host` : `127.0.0.1`, port `3000` ;
-   - connecteur dans un conteneur du même réseau Docker que `app` (`constance_front`) : `app`, port `3000` ;
-   - connecteur sur une autre machine : mettez l'IP locale du serveur dans `BIND`, et utilisez-la comme cible.
-3. Vérifiez dans « Comptes » que l'IP de votre dernière connexion est bien la vôtre. Si c'est une adresse privée (`172.…`, `10.…`), l'adresse d'origine n'est pas transmise dans `X-Forwarded-For` : les limites de tentatives seraient alors partagées entre tous les visiteurs.
-
-En option, les règles de la ressource peuvent refuser `/api/admin/*` hors de votre réseau.
-
-### Autre reverse proxy
-
-Transmettez tout le domaine vers ce port, avec les en-têtes `X-Forwarded-For` et `X-Forwarded-Proto`. Exemple pour Caddy :
-
-```
-constance.exemple.fr {
-    reverse_proxy 127.0.0.1:3000
-}
-```
-
-Exemple pour nginx :
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header X-Forwarded-Proto $scheme;
-}
-```
-
-`PUBLIC_URL` doit être exactement l'adresse vue dans le navigateur, sinon les connexions sont refusées. N'exposez pas le port directement sur Internet : l'application fait confiance aux en-têtes du proxy pour limiter les tentatives de connexion.
-
-### Sauvegarder et restaurer
-
-```bash
-docker compose exec -T db pg_dump -U constance -Fc constance > constance.dump
-```
-
-Restaurez dans une base vide, application arrêtée :
-
-```bash
-docker compose exec -T db pg_restore -U constance -d constance --clean --if-exists < constance.dump
-```
-
-La sauvegarde contient des données de santé en clair : chiffrez-la et protégez-la.
-
-### Mettre à jour
-
-Faites une sauvegarde, puis :
-
-```bash
-git pull && docker compose up -d --build
-```
-
-## Application Android
-
-### APK par GitHub Actions
-
-Dans les réglages du dépôt, page « Secrets and variables », puis « Actions » :
-
-| Type | Nom | Contenu |
-| --- | --- | --- |
-| Variable | `API_URL` | Adresse de votre serveur, par exemple `https://constance.exemple.fr` |
-| Secret | `ANDROID_KEYSTORE_BASE64` | Votre clé de signature encodée en base64 |
-| Secret | `ANDROID_KEYSTORE_PASSWORD` | Son mot de passe |
-
-Créez la clé une seule fois, et conservez-la hors du dépôt. Sans elle, les mises à jour ne s'installeront plus par-dessus l'ancienne version :
-
-```bash
-keytool -genkeypair -v -keystore constance.p12 -storetype PKCS12 -alias constance -keyalg RSA -keysize 4096 -validity 10000
-```
-
-```bash
-base64 -w0 constance.p12
-```
-
-Un tag `v1.2.3` publie l'APK signé dans les « Releases ». Le lancement manuel du workflow « APK Android » le laisse en pièce jointe ; sans clé, il produit un APK de test.
-
-### APK sur votre machine
-
-Il faut Node 24, Java 21 et le SDK Android 37.
-
-```bash
-npm ci && VITE_API_URL=https://constance.exemple.fr npm run build && npx -w web cap sync android
-```
-
-```bash
-cd web/android && ./gradlew assembleDebug
-```
-
-L'adresse du serveur peut aussi se changer sur l'écran de connexion de l'app.
+Il faut Docker, un nom de domaine en HTTPS et un serveur SMTP. Le [guide d'installation](docs/INSTALLATION.md) couvre Docker Compose, Pangolin, Caddy, nginx, les sauvegardes et l'APK signé.
 
 ## Développer
 
@@ -184,10 +94,12 @@ TEST_DATABASE_URL=postgres://postgres@localhost:5432/constance_test npm test
 | `web` | Interface, et projet Android dans `web/android` |
 | `e2e` | Parcours complet dans un navigateur |
 
-## Sécurité
+## Comment le projet a été réalisé
 
-Voir [SECURITY.md](SECURITY.md). Aucun secret ne doit entrer dans le dépôt : `.env` et les clés de signature sont ignorés par git.
+Constance a été développée avec Claude Code, l'assistant de programmation d'Anthropic, et l'historique git le signale. Le besoin, les règles de confidentialité, le périmètre et les choix d'interface ont été fixés par l'auteur du projet.
+
+La suite est décrite dans la [feuille de route](docs/ROADMAP.md).
 
 ## Licence
 
-[AGPL-3.0-or-later](LICENSE). Si vous proposez une version modifiée en ligne, vous devez en publier le code. Police Atkinson Hyperlegible sous licence OFL.
+[AGPL-3.0-or-later](LICENSE). Si vous proposez une version modifiée en ligne, vous devez en publier le code : indiquez son adresse dans `SOURCE_URL`. Les courbes de croissance viennent d'un dépôt de l'OMS sous licence GPL. Police Atkinson Hyperlegible sous licence OFL.

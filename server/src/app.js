@@ -103,7 +103,7 @@ export async function buildApp({ config, pool, mailer, logger = true }) {
   const background = (req, p) => { p.catch((e) => req.log.error({ err: e.message }, 'envoi e-mail impossible')); };
 
   app.get('/api/health', async () => { await pool.query('SELECT 1'); return { ok: true }; });
-  app.get('/api/config', async () => ({ app: 'constance', signupOpen: config.signupOpen, operator: config.operator }));
+  app.get('/api/config', async () => ({ app: 'constance', signupOpen: config.signupOpen, operator: config.operator, source: config.sourceUrl }));
 
   /* Comptes */
   app.post('/api/auth/signup', { ...limit(10, '1 hour'), schema: { body: obj({ email, password, consent: { const: true }, ...person }) } }, async (req, reply) => {

@@ -13,3 +13,5 @@ dist/
 backups/
 .DS_Store
 .idea/
+*.dump
+*.b64

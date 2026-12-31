@@ -39,7 +39,9 @@ const icon = (k) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><pat
 const ADMIN_NAV = [['admin', 'Statistiques'], ['comptes', 'Comptes'], ['journal', 'Journal']];
 const isAdmin = () => S.me?.role === 'admin', navOf = () => (isAdmin() ? ADMIN_NAV : NAV);
 const PUBLIC = ['code', 'profil', 'connexion', 'inscription', 'confirmer', 'oubli', 'motdepasse', 'confidentialite'];
-const door = (form) => `<div class="log"><div class="art"><img src="${chemin}" alt=""><p>Jour après jour, gardez le cap sur votre santé.</p></div><div>${form}<p class="foot"><a href="#confidentialite">Confidentialité</a></p></div></div>`;
+/** Lien vers le code, demandé par l'AGPL. */
+const codeLink = () => (S.config.source ? `<a class="code" href="${esc(S.config.source)}" target="_blank" rel="noopener">Code source</a>` : '');
+const door = (form) => `<div class="log"><div class="art"><img src="${chemin}" alt=""><p>Jour après jour, gardez le cap sur votre santé.</p></div><div>${form}<p class="foot"><a href="#confidentialite">Confidentialité</a>${codeLink()}</p></div></div>`;
 const server = () => (isApp ? `<label for="srv">Adresse du serveur<input id="srv" value="${esc(F.srv ?? getServer())}" placeholder="constance.exemple.fr" autocapitalize="off" autocorrect="off" inputmode="url" required></label>` : '');
 
 const CONSENT = () => check('c1', 'J’accepte que mes données de santé soient enregistrées pour assurer mon suivi. Je peux retirer cet accord et tout supprimer à tout moment.', 'required') + check('c2', 'J’ai compris que l’application ne pose pas de diagnostic et ne remplace pas un médecin.', 'required');
@@ -114,7 +116,7 @@ ${adult() && last('ta') ? `<section><h2>Tension sur 3 mois</h2>${chart('ta', p, 
     const p = S.me.profiles[0], a = isAdmin();
     return `<div class="row sp"><div><h1 tabindex="-1">Mon compte</h1><p class="mut brk">${esc(S.me.email)}${a ? ', administrateur' : ''}</p></div><button data-a="logout" class="m-only">Quitter</button></div>${a && !S.me.mfa ? '<div class="adv warn"><p>Activez la double authentification pour ouvrir l’administration.</p></div>' : ''}
 <div class="cpt"><div>${mfaPanel()}<section>${pwForm()}</section></div>
-${a ? '' : `${family()}<section class="two"><form data-s="self"><h2>Mon profil</h2><label for="pn">Prénom et nom<input id="pn" value="${esc(p.name)}" maxlength="80" required></label><div class="g2">${sexSelect('ps', p.sex)}<label for="pc">Taille (cm)<input id="pc" value="${String(p.heightCm).replace('.', ',')}" inputmode="decimal" required></label></div><label for="pb">Date de naissance<input id="pb" type="date" value="${p.birthDate}" max="${isoDay()}" required></label>${err}<button class="go">Enregistrer</button></form><div><h2>Mes données</h2><p>Téléchargez tout le contenu de votre compte, enfants compris.</p><div class="row"><button data-a="dump">Télécharger mes données</button><button class="danger" data-a="kill">Supprimer mon compte</button></div><p class="gap"><a href="#confidentialite">Confidentialité</a></p><p class="mut">Constance aide à suivre et à partager vos mesures. Elle ne pose pas de diagnostic et ne remplace pas un médecin. Les repères de tension ne s’appliquent pas pendant la grossesse.</p></div></section>`}
+${a ? '' : `${family()}<section class="two"><form data-s="self"><h2>Mon profil</h2><label for="pn">Prénom et nom<input id="pn" value="${esc(p.name)}" maxlength="80" required></label><div class="g2">${sexSelect('ps', p.sex)}<label for="pc">Taille (cm)<input id="pc" value="${String(p.heightCm).replace('.', ',')}" inputmode="decimal" required></label></div><label for="pb">Date de naissance<input id="pb" type="date" value="${p.birthDate}" max="${isoDay()}" required></label>${err}<button class="go">Enregistrer</button></form><div><h2>Mes données</h2><p>Téléchargez tout le contenu de votre compte, enfants compris.</p><div class="row"><button data-a="dump">Télécharger mes données</button><button class="danger" data-a="kill">Supprimer mon compte</button></div><p class="gap"><a href="#confidentialite">Confidentialité</a>${codeLink()}</p><p class="mut">Constance aide à suivre et à partager vos mesures. Elle ne pose pas de diagnostic et ne remplace pas un médecin. Les repères de tension ne s’appliquent pas pendant la grossesse.</p></div></section>`}
 <div class="cnx"><h2>Dernières connexions</h2><div id="logins">${loginList()}</div></div></div>`;
   },
 };
@@ -342,7 +344,7 @@ store.set('fiches', null); // ancienne copie de la fiche d'urgence, fonction ret
 
 const ready = (async () => {
   if (!isApp || getServer()) {
-    api('GET', '/config').then((c) => { S.config = c; if (['connexion', 'confidentialite'].includes(S.view)) render(); }).catch(() => {});
+    api('GET', '/config').then((c) => { S.config = c; if (['connexion', 'confidentialite', 'compte'].includes(S.view)) render(); }).catch(() => {});
     try { await boot(); } catch (e) { if (e.status !== 401) report(e); }
   }
   route();

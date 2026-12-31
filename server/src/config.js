@@ -15,6 +15,7 @@ export function loadConfig() {
     appSecret: secret('APP_SECRET'),
     // Fermé par défaut : les comptes se créent dans l'administration.
     signupOpen: env.SIGNUP_OPEN === 'true',
+    sourceUrl: new URL(env.SOURCE_URL || 'https://github.com/christophegarin/constance').href,
     dailyShares: Number(env.DAILY_SHARES || 10),
     operator: { name: env.OPERATOR_NAME || '', contact: env.OPERATOR_CONTACT || '', hosting: env.OPERATOR_HOSTING || '' },
     mail: {

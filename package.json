@@ -12,5 +12,6 @@
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",
     "test": "npm test -w shared && npm test -w server"
-  }
+  },
+  "overrides": { "@fastify/static": { "glob": "^15.0.14" } }
 }
